@@ -316,12 +316,18 @@ namespace BattleArenaServer
                 //        LogPlayer me = recent[0].Players.Find(p => p.Nickname == nickname)!;
                 //        return $" · 지난 판 {me.Ranking}위 ({me.Score}점 · 보석 {me.Gems}개)";
                 // ═══════════════════════════════════════
-                await Task.CompletedTask;
-                throw new NotImplementedException("TODO 6");
+
+                var recent = await MatchLogRepository.RecentByNicknameAsync(nickname, 1);
+
+                if (recent != null) return string.Empty;
+
+                LogPlayer me = recent![0].Players.Find(p => p.Nickname == nickname)!;
+
+                return $"· 지난 판 {me.Ranking}위 ({me.Score}점 · 보석 {me.Gems}개)";
             }
             catch (Exception)
             {
-                return "";
+                return string.Empty;
             }
         }
 

@@ -35,8 +35,8 @@ namespace BattleArenaServer
             //   ★ 넣고 나면 log.Id 에 MongoDB 가 만든 ObjectId 가 채워집니다 (MySQL 의 LastInsertedId 자리)
             //   ★ 같은 match_id 를 또 넣으면 MongoWriteException (DuplicateKey · 11000) — 8주차 1062 와 같음
             // ═══════════════════════════════════════
-            await Task.CompletedTask;
-            throw new NotImplementedException("TODO 2");
+
+            await MongoStore.Logs.InsertOneAsync(log);
         }
 
         /// <summary>이 닉네임이 참가한 최근 판 n개 (최신부터)</summary>
@@ -58,8 +58,13 @@ namespace BattleArenaServer
             //   ★ "players.nickname" — 점(.)으로 배열 안의 칸을 가리킵니다.
             //     배열 원소 중 하나라도 맞으면 그 문서가 나옵니다.
             // ═══════════════════════════════════════
-            await Task.CompletedTask;
-            throw new NotImplementedException("TODO 3");
+
+            var filter = Builders<MatchLog>.Filter.Eq("players.nickname", nickname);
+
+            return await MongoStore.Logs.Find(filter)
+                                        .SortByDescending(x => x.EndedAt)
+                                        .Limit(n)
+                                        .ToListAsync();
         }
 
         /// <summary>MySQL 판 번호로 판 로그 찾기 (없으면 null)</summary>
@@ -74,8 +79,9 @@ namespace BattleArenaServer
             //   ★ 람다(x => …)로 써도 드라이버가 { match_id: 7 } 필터로 바꿔 줍니다.
             //   ★ 없으면 null — 8주차 ReadAsync() == false, 9주차 Redis nil 과 같은 이야기
             // ═══════════════════════════════════════
-            await Task.CompletedTask;
-            throw new NotImplementedException("TODO 4");
+
+            return await MongoStore.Logs.Find(x => x.MatchId == matchId)
+                                        .FirstOrDefaultAsync();
         }
 
         /// <summary>판 로그 개수 (완성본)</summary>

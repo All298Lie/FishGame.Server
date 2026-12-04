@@ -148,8 +148,10 @@ namespace BattleArenaServer
                 //   2. await MatchLogRepository.InsertAsync(log);        ← TODO 2
                 //   3. 서버 로그 : "[로그] 3판 → MongoDB (사건 12개 · _id 6b09…)"
                 // ═══════════════════════════════════════
-                await Task.CompletedTask;
-                throw new NotImplementedException("TODO 5");
+
+                MatchLog log = MatchLog.From(m, matchId);
+
+                await MatchLogRepository.InsertAsync(log);
             }
             catch (NotImplementedException ex)
             {
