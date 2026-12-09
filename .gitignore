@@ -427,3 +427,33 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Database secret settings
+dbsettings.json
+**/dbsettings.json
+!**/dbsettings.sample.json
+
+# Unity gitignore
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# Unity generated assets/files
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Unity Crash Reports
+sysinfo.txt
+crash*
+
+# OS Generated
+.DS_Store
+Thumbs.db
+
