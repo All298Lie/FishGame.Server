@@ -110,7 +110,7 @@ namespace FishGame.Network
         }
 
         // ============================================================
-        // 2. 30fps 위치 브로드캐스트 루프 (Broadcast Loop)
+        // 2. 30fps 위치 브로드캐스트 루프 (Room-based Broadcast Loop)
         // ============================================================
         private async Task BroadcastLoopAsync(CancellationToken ct)
         {
@@ -122,46 +122,57 @@ namespace FishGame.Network
                 {
                     await Task.Delay(TICK_MS, ct);
 
-                    var sessions = SessionManager.Instance.GetAllSessions();
-                    if (sessions.Count == 0) continue;
+                    var rooms = RoomManager.Instance.GetAllRooms();
+                    if (rooms.Count == 0) continue;
 
-                    statesBuffer.Clear();
-
-                    // 브로드캐스트할 플레이어 정보 수집 (UDP 주소가 등록된 유저 대상)
-                    foreach (var s in sessions)
+                    foreach (var room in rooms)
                     {
-                        if (s.UdpEndPoint == null) continue;
-
-                        statesBuffer.Add(new UdpPacket.PlayerState
+                        if (room.State != RoomState.Playing && room.State != RoomState.Countdown)
                         {
-                            PlayerId = s.PlayerId,
-                            Nickname = s.Nickname,
-                            X = s.X,
-                            Y = s.Y,
-                            Score = s.Score,
-                            Scale = s.Scale
-                        });
-                    }
-
-                    if (statesBuffer.Count == 0) continue;
-
-                    // STATE|... 문자열 포맷팅
-                    string stateMsg = UdpPacket.FormatState(statesBuffer);
-                    byte[] data = Encoding.UTF8.GetBytes(stateMsg);
-
-                    // 모든 플레이어에게 UDP 전송 (Fire-and-forget)
-                    foreach (var s in sessions)
-                    {
-                        if (s.UdpEndPoint == null) continue;
-
-                        try
-                        {
-                            _ = _socket?.SendToAsync(
-                                new ArraySegment<byte>(data),
-                                SocketFlags.None,
-                                s.UdpEndPoint);
+                            continue;
                         }
-                        catch { }
+
+                        var players = room.GetPlayers();
+                        if (players.Count == 0) continue;
+
+                        statesBuffer.Clear();
+
+                        // 브로드캐스트할 룸 내 플레이어 정보 수집
+                        foreach (var p in players)
+                        {
+                            if (p.UdpEndPoint == null) continue;
+
+                            statesBuffer.Add(new UdpPacket.PlayerState
+                            {
+                                PlayerId = p.PlayerId,
+                                Nickname = p.Nickname,
+                                X = p.X,
+                                Y = p.Y,
+                                Score = p.Score,
+                                Scale = p.Scale
+                            });
+                        }
+
+                        if (statesBuffer.Count == 0) continue;
+
+                        // STATE|... 문자열 생성
+                        string stateMsg = UdpPacket.FormatState(statesBuffer);
+                        byte[] data = Encoding.UTF8.GetBytes(stateMsg);
+
+                        // 해당 룸 내 모든 플레이어에게 UDP 전송 (Fire-and-forget)
+                        foreach (var p in players)
+                        {
+                            if (p.UdpEndPoint == null) continue;
+
+                            try
+                            {
+                                _ = _socket?.SendToAsync(
+                                    new ArraySegment<byte>(data),
+                                    SocketFlags.None,
+                                    p.UdpEndPoint);
+                            }
+                            catch { }
+                        }
                     }
                 }
                 catch (OperationCanceledException)

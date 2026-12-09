@@ -174,17 +174,8 @@ namespace FishGame.Network
 
         private async Task HandleMatchMakingAsync(string json)
         {
-            // TODO: 6주차 RoomManager 연동 시 매칭 큐 등록
             Console.WriteLine($"[매칭 요청] PlayerId:{PlayerId}, Nickname:{Nickname}");
-
-            var res = new TcpPacket.S2C_MatchMakingRes
-            {
-                Success = true,
-                RoomId = 1,
-                Message = "매칭 대기열에 등록되었습니다."
-            };
-
-            await SendAsync(res);
+            await RoomManager.Instance.EnqueueMatchingAsync(this);
         }
 
         private async Task HandleDropInAsync(string json)
@@ -193,15 +184,7 @@ namespace FishGame.Network
             if (req == null) return;
 
             Console.WriteLine($"[난입 요청] PlayerId:{PlayerId} -> Target:{req.TargetPlayerName}");
-
-            // TODO: RoomManager에서 Target 유저가 있는 방 검색 후 난입
-            var res = new TcpPacket.S2C_DropInRes
-            {
-                Success = false,
-                Message = "현재 난입 가능한 방을 찾을 수 없습니다."
-            };
-
-            await SendAsync(res);
+            await RoomManager.Instance.TryDropInAsync(this, req.TargetPlayerName);
         }
 
         private async Task HandleTotalHistoryAsync(string json)
@@ -242,6 +225,13 @@ namespace FishGame.Network
         {
             if (!_isConnected) return;
             _isConnected = false;
+
+            // 현재 속한 방에서 퇴장 처리
+            if (CurrentRoomId.HasValue)
+            {
+                var room = RoomManager.Instance.FindRoom(CurrentRoomId.Value);
+                room?.Leave(this);
+            }
 
             try
             {
