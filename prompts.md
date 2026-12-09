@@ -40,3 +40,9 @@
 - **프롬프트:** "서버 네트워크 코어 계층(ClientSession, TcpServer, SessionManager) 작업을 진행해줘."
 - **결과를 어떻게 썼나:** 고쳐서
 - **내가 고친 부분:** 포트 7777 바인딩 및 비동기 다중 Accept 루프를 담당하는 `TcpServer.cs`와 스레드 안전한 세션 컬렉션을 관리하는 `SessionManager.cs`를 구현함. 개별 접속자마다 독립된 비동기 수신 태스크(Fire-and-forget)를 구동하는 `ClientSession.cs`를 작성하고, 패킷 ID별 분기 처리기(로그인, 회원가입, 닉네임 중복확인, 매칭, 난입, 전적)와 Graceful Shutdown을 지원하는 `Program.cs`를 완성하여 빌드 검증을 마침.
+
+### [실시간 동기화 구현] 30fps 위치 브로드캐스트 UDP 서버(UdpServer.cs) 구현
+- **일시:** 2026-12-10
+- **프롬프트:** "실시간 이동을 위한 UDP 서버 구현(Network/UdpServer.cs) 작업을 먼저 진행해줘."
+- **결과를 어떻게 썼나:** 고쳐서
+- **내가 고친 부분:** 포트 7778에서 클라이언트의 `MOVE|플레이어ID|seq|X|Y` 패킷을 비동기로 수신하고, 첫 수신 시 UDP EndPoint를 세션에 자동 매핑하며 오래된 패킷(`seq <= LastSeq`)을 필터링하는 역전 방어 로직을 구현함. 30fps(33ms) 주기로 활성 유저의 위치/점수/크기를 `STATE|...` 포맷으로 조립하여 전체 클라이언트에게 브로드캐스트하는 루프를 작성하고, `Program.cs`에서 TCP 서버와 함께 병렬 구동(`Task.WhenAll`) 및 동시 종료되도록 연동함.
