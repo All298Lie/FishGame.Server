@@ -56,6 +56,12 @@ namespace FishGame.Game
             return _sessions.Values.FirstOrDefault(s => s.Nickname.Equals(nickname, StringComparison.OrdinalIgnoreCase));
         }
 
+        /// <summary>DB 계정 ID로 세션 조회 (중복 로그인 방어용)</summary>
+        public ClientSession? FindByDbUserId(int dbUserId)
+        {
+            return _sessions.Values.FirstOrDefault(s => s.DbUserId.HasValue && s.DbUserId.Value == dbUserId);
+        }
+
         /// <summary>접속 중인 모든 세션 목록 복사본 반환</summary>
         public List<ClientSession> GetAllSessions()
         {

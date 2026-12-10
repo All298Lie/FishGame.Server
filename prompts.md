@@ -82,3 +82,12 @@
 - **프롬프트:** "확인하려했는데 유니티 클라이언트를 켜서 확인해보니깐 패킷 관련해서 컴파일 오류가 뜨는데 확인해줘."
 - **결과를 어떻게 썼나:** 고쳐서
 - **내가 고친 부분:** Unity Editor.log를 분석하여 `NetworkManager.cs(206,37)`에서 `TcpPacket.S2C_DropInRes` 패킷 모델에 `RoomId` 필드가 누락되어 발생한 `CS1061` 컴파일 오류를 식별함. 서버 및 클라이언트의 `Packets.cs` 내 `S2C_DropInRes` 클래스에 `public int RoomId { get; set; }` 프로퍼티를 추가하고, `RoomManager.cs`에서 난입 성공 시 해당 방 ID를 담아 응답하도록 일치 수정하여 Unity 에디터 컴파일 에러를 100% 해소함.
+
+### [버그 수정] 중복 로그인 차단, 중복 매칭 방어 및 Unity 6 조작 먹통(Input System) 해결
+- **일시:** 2026-12-10
+- **프롬프트:** "테스트를 해봤는데 문제가 있어. 회원가입을 했는데 현재 접속중인 아이디로 중복 접속이 가능해. 중복 접속한 아이디로 매칭이 가능해. 중복 접속한 아이디로 매칭을 잡고, 플레이에 들어가니깐 조작이 안돼."
+- **결과를 어떻게 썼나:** 고쳐서
+- **내가 고친 부분:** 
+  1. `SessionManager.cs`에 `FindByDbUserId`를 신설하고 `ClientSession.cs`의 `HandleLoginAsync`에서 동일 DB 계정(DbUserId) 또는 동일 닉네임으로 접속 중인 세션을 검색하여 즉시 거부(`Success = false`)하도록 중복 로그인 방어를 구현함.
+  2. `RoomManager.cs`의 `EnqueueMatchingAsync`에 동일 닉네임/세션 중복 대기열 진입 차단 로직을 추가함.
+  3. Unity 6 프로젝트의 `ProjectSettings.asset`에서 `activeInputHandler`가 `1`(New Input System 전용)로 설정되어 있어 레거시 `Input.GetKey` 호출 시 `InvalidOperationException`이 발생하던 문제를 파악함. `activeInputHandler`를 `2`(Both)로 변경하고, `FishController.cs`에 `UnityEngine.InputSystem.Keyboard.current` 기반 최신 입력 및 레거시 폴백을 병행하는 하이브리드 입력 체계를 구축하여 WASD 조작 먹통 문제를 완전 해결함.

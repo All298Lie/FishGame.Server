@@ -269,6 +269,8 @@ namespace FishGame.Game
             if (_fishes.ContainsKey(playerId)) return;
 
             bool isLocal = playerId == NetworkManager.Instance.MyPlayerId;
+            Debug.Log($"[SpawnFish] PlayerId: {playerId}, Nickname: {nickname}, IsLocal: {isLocal} (MyPlayerId: {NetworkManager.Instance.MyPlayerId})");
+
             var fishGo = new GameObject($"Fish_{playerId}_{nickname}");
             fishGo.transform.position = new Vector3(x, y, 0f);
 
@@ -285,6 +287,7 @@ namespace FishGame.Game
             if (isLocal)
             {
                 _localFish = fish;
+                Debug.Log($"[GameManager] ✅ 내 물고기 로컬 조작 등록 완료: {nickname} (ID:{playerId})");
             }
         }
 

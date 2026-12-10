@@ -1,6 +1,7 @@
 using FishGame.Config;
 using FishGame.Network;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace FishGame.Game
 {
@@ -131,11 +132,28 @@ namespace FishGame.Game
             float h = 0f;
             float v = 0f;
 
-            // 키 입력 (Input System 및 레거시 키 모두 대응)
-            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) h -= 1f;
-            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) h += 1f;
-            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) v += 1f;
-            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) v -= 1f;
+            // 1. New Input System 지원 (Unity 6 기본 활성)
+            if (Keyboard.current != null)
+            {
+                var kb = Keyboard.current;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) h -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) h += 1f;
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) v += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) v -= 1f;
+            }
+
+            // 2. Legacy Input Manager 폴백 (Both 모드)
+            if (h == 0f && v == 0f)
+            {
+                try
+                {
+                    if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) h -= 1f;
+                    if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) h += 1f;
+                    if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) v += 1f;
+                    if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) v -= 1f;
+                }
+                catch { }
+            }
 
             Vector3 moveDir = new Vector3(h, v, 0f).normalized;
 

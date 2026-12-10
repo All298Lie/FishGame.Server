@@ -137,6 +137,22 @@ namespace FishGame.Network
                 var (success, user, msg) = await MySqlManager.AuthenticateUserAsync(req.Id, req.Password);
                 if (success && user != null)
                 {
+                    // [중복 로그인 방어] 이미 접속 중인 동일 DB 계정인지 확인
+                    var existingSession = SessionManager.Instance.FindByDbUserId(user.Id);
+                    if (existingSession != null && existingSession.PlayerId != this.PlayerId)
+                    {
+                        Console.WriteLine($"[로그인 거부] 이미 접속 중인 계정 (UserId:{user.Id}, Nickname:{user.Nickname})");
+                        var duplicateRes = new TcpPacket.S2C_LoginRes
+                        {
+                            Success = false,
+                            PlayerId = this.PlayerId,
+                            Nickname = string.Empty,
+                            Message = "이미 접속 중인 계정입니다. (중복 로그인 불가)"
+                        };
+                        await SendAsync(duplicateRes);
+                        return;
+                    }
+
                     DbUserId = user.Id;
                     Nickname = user.Nickname;
 
@@ -165,7 +181,23 @@ namespace FishGame.Network
             }
 
             // 2. DB 미연동 시 기본 게스트 로그인 폴백
-            Nickname = string.IsNullOrWhiteSpace(req.Id) ? $"Player_{PlayerId}" : req.Id;
+            string guestNick = string.IsNullOrWhiteSpace(req.Id) ? $"Player_{PlayerId}" : req.Id;
+            var existingGuest = SessionManager.Instance.FindByNickname(guestNick);
+            if (existingGuest != null && existingGuest.PlayerId != this.PlayerId)
+            {
+                Console.WriteLine($"[로그인 거부] 이미 접속 중인 닉네임 (Nickname:{guestNick})");
+                var duplicateRes = new TcpPacket.S2C_LoginRes
+                {
+                    Success = false,
+                    PlayerId = this.PlayerId,
+                    Nickname = string.Empty,
+                    Message = "이미 접속 중인 아이디/닉네임입니다."
+                };
+                await SendAsync(duplicateRes);
+                return;
+            }
+
+            Nickname = guestNick;
             var guestRes = new TcpPacket.S2C_LoginRes
             {
                 Success = true,

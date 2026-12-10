@@ -72,6 +72,18 @@ namespace FishGame.Game
                 return;
             }
 
+            // 이미 대기열에 등록된 세션이거나 동일 닉네임인 경우 방어
+            if (_matchQueue.Any(s => s.PlayerId == session.PlayerId || s.Nickname.Equals(session.Nickname, StringComparison.OrdinalIgnoreCase)))
+            {
+                await session.SendAsync(new TcpPacket.S2C_MatchMakingRes
+                {
+                    Success = false,
+                    RoomId = 0,
+                    Message = "이미 매칭 대기열에 등록되어 있습니다."
+                });
+                return;
+            }
+
             _matchQueue.Enqueue(session);
             Console.WriteLine($"[RoomManager] 매칭 큐 등록 - {session.Nickname} (대기열: {_matchQueue.Count}명)");
 
