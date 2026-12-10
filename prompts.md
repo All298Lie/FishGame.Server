@@ -64,3 +64,9 @@
 - **프롬프트:** "DB 연동 작업을 우선해볼까? 각 DB와 게임 서버를 각각의 컨테이너로서 구성되도록 구조를 짜고싶은데 어떨까?"
 - **결과를 어떻게 썼나:** 고쳐서 (채점 환경 및 디버깅 생산성 리스크를 고려하여 도커화 대신 localhost 기반 직접 연동 구조 채택)
 - **내가 고친 부분:** 강의 8, 9, 10주차 실습 패턴을 완전히 계승하여 `Storage/` 계층 5종 모듈(`DbConfig.cs`, `MySqlManager.cs`, `RedisManager.cs`, `MongoManager.cs`, `SaveQueue.cs`)을 구축함. MySQL에 SHA-256 계정 인증, 회원가입 중복 체크, 트랜잭션 전적 저장을 구현하고, Redis Sorted Set(`ZADD`, `ZREVRANGE`) 기반 실시간 점수 순위표 캐시를 연동했으며, MongoDB에 매치별 플레이 타임라인(킬, 아이템 습득, 리스폰) BSON 로그 문서를 저장하도록 설계함. `SaveQueue`를 통해 게임 틱 루프에 0.1ms 지연도 주지 않는 비동기 Channel 파이프라인을 완성하고, DB 미연동 시에도 게스트 모드로 안전 구동되는 Graceful Fallback 처리 및 단위 테스트 9종 검증 완료.
+
+### [클라이언트 네트워크] Unity 6 TCP/UDP 네트워크 통신 레이어 및 싱글톤 NetworkManager 구축
+- **일시:** 2026-12-10
+- **프롬프트:** "유니티 클라이언트 네트워크 기반 구축 작업을 진행해줘."
+- **결과를 어떻게 썼나:** 고쳐서
+- **내가 고친 부분:** Unity 6 환경에서 서버와 100% 동일한 패킷 규격(4바이트 길이 머리말 + UTF-8 JSON 본문)을 송수신할 수 있도록 `FishGame.Client/Assets/Scripts/`에 `Protocol/`, `Network/`, `Config/` 계층을 구축함. `manifest.json`에 `com.unity.nuget.newtonsoft-json` 의존성을 안전 주입하고, `ConcurrentQueue` 기반 메인 스레드 안전 디스패처를 탑재한 `TcpNetworkClient.cs`와 Windows ICMP 오류 방어 및 초저지연 MOVE 송신/STATE 수신을 담당하는 `UdpNetworkClient.cs`를 구현함. 이를 총괄하는 싱글톤 `NetworkManager.cs`를 작성하고, `FishGame.Tests`에 UDP 프로토콜 대칭성 및 JSON 패킷 추출 단위 테스트 3종을 추가하여 총 12종 단위 테스트 100% 통과 완료.

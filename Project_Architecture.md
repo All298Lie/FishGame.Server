@@ -81,17 +81,19 @@ FishGame.Server/
 │       ├── MongoManager.cs       # 경기별 전체 플레이 이벤트 BSON 로그 저장 (match_logs)
 │       └── SaveQueue.cs          # Channel 기반 비동기 배치 전적 저장 큐
 │
-├── FishGame.Tests/               # [테스트 프로젝트] 서버 권위 판정 및 스토리지 단위 테스트 (xUnit 9종)
+├── FishGame.Tests/               # [테스트 프로젝트] 서버 권위 판정, 스토리지 및 클라 프로토콜 단위 테스트 (xUnit 12종)
 │   ├── PhysicsJudgeTests.cs      # 스케일 계산, 아이템 충돌, 30% 겹침 포식 단위 검증
-│   └── StorageTests.cs           # SHA256 해시 일관성, BSON 문서 변환, SaveQueue 검증
+│   ├── StorageTests.cs           # SHA256 해시 일관성, BSON 문서 변환, SaveQueue 검증
+│   └── ClientProtocolTests.cs    # UDP MOVE/STATE 대칭성, JSON 헤더 타입 추출 검증
 │
 └── FishGame.Client/              # [클라이언트] Unity 6 (6000.3.11f1) 프로젝트
     ├── Assets/
     │   └── Scripts/
-    │       ├── Network/          # NetworkManager, TcpClient, UdpClient
-    │       ├── Protocol/         # 서버의 Packets.cs / UdpProtocol.cs 복사본
-    │       ├── Game/             # GameManager, FishController, Interpolation, Item
-    │       └── UI/               # LoginUI, LobbyUI, InGameUI, ScoreboardUI
+    │       ├── Config/           # [구현 완료] GameConfig.cs (서버 IP, 포트, 맵 경계)
+    │       ├── Protocol/         # [구현 완료] Packets.cs, PacketHelper.cs (서버와 100% 동일 규격)
+    │       ├── Network/          # [구현 완료] NetworkManager.cs, TcpNetworkClient.cs, UdpNetworkClient.cs
+    │       ├── Game/             # (다음 단계) GameManager, FishController, Interpolation, ItemView
+    │       └── UI/               # (다음 단계) LoginUI, LobbyUI, InGameUI, ScoreboardUI
     └── README.md                 # 유니티 프로젝트 설정 안내
 ```
 
