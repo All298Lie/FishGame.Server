@@ -41,6 +41,10 @@ namespace FishGame.Network
         public event Action<TcpPacket.S2C_ScoreUpdateNoti> OnScoreUpdateNoti;
         public event Action<TcpPacket.S2C_GameEndNoti> OnGameEndNoti;
         public event Action<TcpPacket.S2C_TotalHistoryRes> OnTotalHistoryRes;
+        public event Action<TcpPacket.S2C_RankingRes> OnRankingRes;
+        public event Action<TcpPacket.S2C_LeaveRoomRes> OnLeaveRoomRes;
+        public event Action<TcpPacket.S2C_PlayerLeftNoti> OnPlayerLeftNoti;
+        public event Action<TcpPacket.S2C_RoomListRes> OnRoomListRes;
 
         public event Action<bool, string> OnConnectionStateChanged;
 
@@ -174,6 +178,18 @@ namespace FishGame.Network
                         break;
                     case PacketId.S2C_TotalHistoryRes:
                         OnTotalHistoryRes?.Invoke(JsonConvert.DeserializeObject<TcpPacket.S2C_TotalHistoryRes>(json));
+                        break;
+                    case PacketId.S2C_RankingRes:
+                        OnRankingRes?.Invoke(JsonConvert.DeserializeObject<TcpPacket.S2C_RankingRes>(json));
+                        break;
+                    case PacketId.S2C_LeaveRoomRes:
+                        OnLeaveRoomRes?.Invoke(JsonConvert.DeserializeObject<TcpPacket.S2C_LeaveRoomRes>(json));
+                        break;
+                    case PacketId.S2C_PlayerLeftNoti:
+                        OnPlayerLeftNoti?.Invoke(JsonConvert.DeserializeObject<TcpPacket.S2C_PlayerLeftNoti>(json));
+                        break;
+                    case PacketId.S2C_RoomListRes:
+                        OnRoomListRes?.Invoke(JsonConvert.DeserializeObject<TcpPacket.S2C_RoomListRes>(json));
                         break;
                     default:
                         Debug.LogWarning($"[TCP 미처리 패킷] ID: {packetId}, Json: {json}");

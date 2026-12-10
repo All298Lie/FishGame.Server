@@ -13,15 +13,18 @@ namespace FishGame.Protocol
     {
         None = 0,
 
-        // Client -> Server (1001 ~ 1006)
+        // Client -> Server (1001 ~ 1009)
         C2S_LoginReq = 1001,
         C2S_RegisterReq = 1002,
         C2S_CheckNicknameReq = 1003,
         C2S_MatchMakingReq = 1004,
         C2S_DropInReq = 1005,
         C2S_TotalHistoryReq = 1006,
+        C2S_RankingReq = 1007,
+        C2S_LeaveRoomReq = 1008,
+        C2S_RoomListReq = 1009,
 
-        // Server -> Client (2001 ~ 2014)
+        // Server -> Client (2001 ~ 2018)
         S2C_LoginRes = 2001,
         S2C_RegisterRes = 2002,
         S2C_CheckNicknameRes = 2003,
@@ -35,7 +38,11 @@ namespace FishGame.Protocol
         S2C_RespawnPlayerNoti = 2011,
         S2C_ScoreUpdateNoti = 2012,
         S2C_GameEndNoti = 2013,
-        S2C_TotalHistoryRes = 2014
+        S2C_TotalHistoryRes = 2014,
+        S2C_RankingRes = 2015,
+        S2C_LeaveRoomRes = 2016,
+        S2C_PlayerLeftNoti = 2017,
+        S2C_RoomListRes = 2018
     }
 
     /// <summary>모든 TCP 패킷의 기본 클래스</summary>
@@ -76,7 +83,24 @@ namespace FishGame.Protocol
             public int FinalScore { get; set; }
             public int MaxScore { get; set; }
             public int RankInRoom { get; set; }
+            public string Status { get; set; } = "Normal"; // Normal, Surrendered, OpponentLeft, Aborted
             public DateTime PlayedAt { get; set; }
+        }
+
+        public class RankingEntry
+        {
+            public int Rank { get; set; }
+            public string Nickname { get; set; } = string.Empty;
+            public int Score { get; set; }
+        }
+
+        public class RoomSummary
+        {
+            public int RoomId { get; set; }
+            public string State { get; set; } = string.Empty; // Waiting, Countdown, Playing
+            public int PlayerCount { get; set; }
+            public int MaxPlayers { get; set; } = 10;
+            public List<string> PlayerNames { get; set; } = new List<string>();
         }
 
         #endregion
@@ -122,6 +146,21 @@ namespace FishGame.Protocol
         public class C2S_TotalHistoryReq : BasePacket
         {
             public C2S_TotalHistoryReq() : base(PacketId.C2S_TotalHistoryReq) { }
+        }
+
+        public class C2S_RankingReq : BasePacket
+        {
+            public C2S_RankingReq() : base(PacketId.C2S_RankingReq) { }
+        }
+
+        public class C2S_LeaveRoomReq : BasePacket
+        {
+            public C2S_LeaveRoomReq() : base(PacketId.C2S_LeaveRoomReq) { }
+        }
+
+        public class C2S_RoomListReq : BasePacket
+        {
+            public C2S_RoomListReq() : base(PacketId.C2S_RoomListReq) { }
         }
 
         #endregion
@@ -250,6 +289,37 @@ namespace FishGame.Protocol
             public List<GameHistory> Histories { get; set; } = new List<GameHistory>();
 
             public S2C_TotalHistoryRes() : base(PacketId.S2C_TotalHistoryRes) { }
+        }
+
+        public class S2C_RankingRes : BasePacket
+        {
+            public List<RankingEntry> Rankings { get; set; } = new List<RankingEntry>();
+
+            public S2C_RankingRes() : base(PacketId.S2C_RankingRes) { }
+        }
+
+        public class S2C_LeaveRoomRes : BasePacket
+        {
+            public bool Success { get; set; }
+            public string Message { get; set; } = string.Empty;
+
+            public S2C_LeaveRoomRes() : base(PacketId.S2C_LeaveRoomRes) { }
+        }
+
+        public class S2C_PlayerLeftNoti : BasePacket
+        {
+            public int PlayerId { get; set; }
+            public string Nickname { get; set; } = string.Empty;
+            public string Reason { get; set; } = "퇴장";
+
+            public S2C_PlayerLeftNoti() : base(PacketId.S2C_PlayerLeftNoti) { }
+        }
+
+        public class S2C_RoomListRes : BasePacket
+        {
+            public List<RoomSummary> Rooms { get; set; } = new List<RoomSummary>();
+
+            public S2C_RoomListRes() : base(PacketId.S2C_RoomListRes) { }
         }
 
         #endregion

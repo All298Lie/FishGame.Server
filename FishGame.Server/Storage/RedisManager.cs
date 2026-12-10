@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using StackExchange.Redis;
 
@@ -20,6 +21,7 @@ namespace FishGame.Storage
     {
         public const string RANKING_KEY = "fishgame:rank:score";
         private static ConnectionMultiplexer? _mux;
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _fallbackRankings = new();
 
         public static bool IsAvailable => _mux != null && _mux.IsConnected;
         public static IDatabase? Database => _mux?.GetDatabase();
@@ -67,6 +69,9 @@ namespace FishGame.Storage
         /// </summary>
         public static async Task<bool> UpdateScoreAsync(string nickname, int score)
         {
+            // 인메모리 폴백 항상 최신화
+            _fallbackRankings.AddOrUpdate(nickname, score, (_, oldScore) => Math.Max(oldScore, score));
+
             if (!IsAvailable || Database == null) return false;
 
             try
@@ -92,30 +97,44 @@ namespace FishGame.Storage
         public static async Task<List<RedisRankingEntry>> GetTopRankingsAsync(int count = 10)
         {
             var results = new List<RedisRankingEntry>();
-            if (!IsAvailable || Database == null) return results;
 
-            try
+            if (IsAvailable && Database != null)
             {
-                var entries = await Database.SortedSetRangeByRankWithScoresAsync(
-                    RANKING_KEY, 0, count - 1, Order.Descending);
-
-                int rank = 1;
-                foreach (var entry in entries)
+                try
                 {
-                    results.Add(new RedisRankingEntry
+                    var entries = await Database.SortedSetRangeByRankWithScoresAsync(
+                        RANKING_KEY, 0, count - 1, Order.Descending);
+
+                    int rank = 1;
+                    foreach (var entry in entries)
                     {
-                        Rank = rank++,
-                        Nickname = entry.Element.ToString(),
-                        Score = (int)entry.Score
-                    });
+                        results.Add(new RedisRankingEntry
+                        {
+                            Rank = rank++,
+                            Nickname = entry.Element.ToString(),
+                            Score = (int)entry.Score
+                        });
+                    }
+                    if (results.Count > 0) return results;
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[Redis ZREVRANGE 에러] {ex.Message}");
                 }
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[Redis ZREVRANGE 에러] {ex.Message}");
-            }
 
-            return results;
+            // 폴백: 인메모리 랭킹에서 조회
+            var sortedFallback = _fallbackRankings
+                .OrderByDescending(kv => kv.Value)
+                .Take(count)
+                .Select((kv, idx) => new RedisRankingEntry
+                {
+                    Rank = idx + 1,
+                    Nickname = kv.Key,
+                    Score = kv.Value
+                }).ToList();
+
+            return sortedFallback;
         }
 
         /// <summary>

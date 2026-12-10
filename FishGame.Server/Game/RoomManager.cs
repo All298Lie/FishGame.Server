@@ -54,6 +54,21 @@ namespace FishGame.Game
             return _rooms.Values.ToList();
         }
 
+        /// <summary>현재 활성화된 방 요약 목록 조회</summary>
+        public List<TcpPacket.RoomSummary> GetRoomSummaries()
+        {
+            return _rooms.Values
+                .Where(r => r.State != RoomState.Finished)
+                .Select(r => new TcpPacket.RoomSummary
+                {
+                    RoomId = r.RoomId,
+                    State = r.State.ToString(),
+                    PlayerCount = r.GetPlayers().Count,
+                    MaxPlayers = GameRoom.MAX_PLAYERS,
+                    PlayerNames = r.GetPlayers().Select(p => p.Nickname).ToList()
+                }).ToList();
+        }
+
         // ============================================================
         // 1. 매치메이킹 큐 (최소 2인 도달 시 자동 방 시작)
         // ============================================================
@@ -146,7 +161,7 @@ namespace FishGame.Game
         // 2. 특정 유저 방으로 난입 (Drop-in)
         // ============================================================
 
-        public async Task TryDropInAsync(ClientSession session, string targetNickname)
+        public async Task TryDropInAsync(ClientSession session, string targetNicknameOrRoomId)
         {
             if (session.CurrentRoomId.HasValue)
             {
@@ -158,26 +173,30 @@ namespace FishGame.Game
                 return;
             }
 
-            // 1. 타겟 유저 검색
-            var targetSession = SessionManager.Instance.FindByNickname(targetNickname);
-            if (targetSession == null || !targetSession.CurrentRoomId.HasValue)
+            GameRoom? room = null;
+
+            // 1. 방 번호로 직접 검색 시도
+            if (int.TryParse(targetNicknameOrRoomId, out int targetRoomId))
             {
-                await session.SendAsync(new TcpPacket.S2C_DropInRes
-                {
-                    Success = false,
-                    Message = "해당 유저가 접속 중이지 않거나 인게임 중이 아닙니다."
-                });
-                return;
+                room = FindRoom(targetRoomId);
             }
 
-            // 2. 타겟 유저가 속한 방 검색
-            var room = FindRoom(targetSession.CurrentRoomId.Value);
-            if (room == null || room.State != RoomState.Playing)
+            // 2. 닉네임으로 검색 시도
+            if (room == null)
+            {
+                var targetSession = SessionManager.Instance.FindByNickname(targetNicknameOrRoomId);
+                if (targetSession != null && targetSession.CurrentRoomId.HasValue)
+                {
+                    room = FindRoom(targetSession.CurrentRoomId.Value);
+                }
+            }
+
+            if (room == null || (room.State != RoomState.Playing && room.State != RoomState.Waiting))
             {
                 await session.SendAsync(new TcpPacket.S2C_DropInRes
                 {
                     Success = false,
-                    Message = "해당 유저가 속한 방에 난입할 수 없습니다."
+                    Message = "해당 유저 또는 방을 찾을 수 없거나 난입할 수 없는 상태입니다."
                 });
                 return;
             }

@@ -1,64 +1,60 @@
-# FishGame.Server
-DYU 게임서버프로그래밍 학기작 서버
+# 🐟 FishGame (물고기 게임) - Dedicated Server & Unity Client
 
-# 물고기 게임 - 1조
+> **동양미래대학교 게임서버프로그래밍 기말 프로젝트 (1조)**  
+> **GitHub 저장소:** [https://github.com/All298Lie/FishGame.Server.git](https://github.com/All298Lie/FishGame.Server.git)  
+> **팀원:** 윤태희, 임준, 조영래
 
-## 장르 및 인원
-- **장르:** 2D 캐주얼 실시간 멀티플레이어 생존/성장
-- **인원:** 2~10명 (최소 2인 이상 플레이)
+---
 
-## 게임 규칙
-- **제한 시간 및 승리 조건:** 3분 내에 300점을 달성하거나, 제한 시간 종료 시 가장 높은 점수를 유지한 플레이어가 승리
-- **포식 (PK) 규칙 (서버 권위 판정):**
-  - 점수가 낮은 플레이어의 캐릭터를 내 캐릭터로 30% 이상 겹치게 덮을 경우 해당 플레이어를 처치
-  - 처치 시 상대방의 점수를 흡수하고, 사망한 플레이어는 점수가 1점으로 초기화된 후 5초 뒤 랜덤 위치에 리스폰
-- **아이템 획득:**
-  - 맵에 주기적으로 생성되는 먹이 아이템을 먹으면 점수가 증가하고 캐릭터 크기가 비례하여 커짐
+## 🎮 게임 개요 및 규칙
 
-## 조작법
-- `W`, `A`, `S`, `D` - 2D 상하좌우 유영/이동
+- **장르:** 2D 캐주얼 실시간 멀티플레이어 생존 및 성장 (Server-Authoritative)
+- **플레이 인원:** 최소 2인 ~ 최대 10인 실시간 멀티플레이
+- **조작법:** `W`, `A`, `S`, `D` (Unity 6 New Input System 기반 360도 유영 및 회전)
+- **승리 조건:** 제한 시간 3분(180초) 내 300점을 달성하거나, 종료 시 최고 점수 보유자가 승리
+- **서버 권위 포식 (PK) 판정:**
+  - 점수가 높은 플레이어가 낮은 플레이어의 면적 대비 30% 이상 겹치도록 덮칠 경우 포식(처치) 발생
+  - 포식자는 상대 점수를 전량 흡수하여 거대화되며, 피식자는 점수가 1점으로 리셋된 후 5초 뒤 랜덤 위치에 리스폰
+- **먹이 습득 판정:**
+  - 맵에 주기적으로 생성되는 먹이와 플레이어 간의 충돌을 서버 틱 루프에서 판정하여 안전하게 점수 및 크기 확장
 
-## 팀원 목록
-- 윤태희, 임준, 조영래
+---
+
+## 🛠 2. 강의 학습 내용 반영 체크리스트 (핵심 6대 요소)
+
+| No. | 강의 주제 | 세부 핵심 기술 | 우리 게임 적용 위치 및 상세 구현 내용 | 반영 여부 |
+|:---:|:---|:---|:---|:---:|
+| **1** | **TCP 서버** | • 길이 머리말(Length-prefixed) 패킷<br>• `async`/`await` 다중 접속 처리 | • `Protocol/PacketHelper.cs`: 4바이트 길이 + 2바이트 패킷ID + JSON 본문 규격<br>• `Network/TcpServer.cs`, `ClientSession.cs`: 비동기 세션 수발신<br>• 로그인/회원가입, 닉네임 중복검사, 룸 매칭, 난입, 인게임 이벤트, 방 나가기/기권, 전적/랭킹 조회 | **[완료]** |
+| **2** | **UDP 통신** | • 위치 동기화<br>• 데드레커닝 및 보간(Interpolation) | • `Network/UdpServer.cs`: 30fps `STATE` 패킷 묶음 브로드캐스트, `seq` 역전 방어<br>• `FishController.cs`: 위치(`Vector2.Lerp`), 회전각(`Mathf.LerpAngle`), 크기 보간 구현 | **[완료]** |
+| **3** | **서버 권위 판정** | • 서버 틱 루프 (Tick Loop)<br>• 치팅 방어 (서버 권위 판정)<br>• 클라이언트 예측 (Prediction) | • `Game/GameRoom.cs`: 33ms 독립 틱 루프, 3분 타이머, 5초 리스폰 큐<br>• `Game/PhysicsJudge.cs`: 먹이 충돌 반경 판정, 원 교차 면적 적분 기반 **30% 겹침 포식(PK) 판정**<br>• 클라이언트 로컬 이동 즉각 반영 후 서버 STATE로 오차 보정 | **[완료]** |
+| **4** | **MySQL (RDBMS)** | • C# 연동 (`MySqlConnector`)<br>• 트랜잭션<br>• 저장 큐 (비동기 배치 저장) | • `Storage/MySqlManager.cs`: 계정 SHA-256 인증, 경기 전적 트랜잭션 저장<br>• `Storage/SaveQueue.cs`: Channel 기반 비동기 배치 저장 큐로 서버 틱 무지연 보장<br>• `sql/schema.sql`: 유저(`users`), 전적(`match_records` - 탈주/부전승 상태 포함) 영구 보관 | **[완료]** |
+| **5** | **Redis (인메모리 DB)** | • Sorted Set (ZSET)<br>• 캐싱 (Cache) | • `Storage/RedisManager.cs`: 실시간 점수 순위표(`ZADD`, `ZREVRANGE`), 세션 및 상위 10인 랭킹 조회<br>• DB 미구동 시 인메모리 딕셔너리로 안전하게 폴백(Graceful Fallback) | **[완료]** |
+| **6** | **MongoDB (문서 DB)** | • 판 로그(Match Log)<br>• BSON/JSON 문서 저장 | • `Storage/MongoManager.cs`: 매치별 플레이 타임라인(킬/데스, 아이템 습득, 리스폰, 탈주 이벤트, 최종 결과) BSON 문서 비동기 저장<br>• DB 미구동 시 인메모리 버퍼로 안전하게 폴백 | **[완료]** |
 
 ---
 
 ## 🌐 네트워크 프로토콜 구조 (TCP & UDP 분담)
 
-본 프로젝트는 강의 실습 내용을 바탕으로 **TCP(신뢰성 보장)**와 **UDP(초저지연 위치 동기화)**를 명확히 분담합니다.
-
 ```
-[클라이언트] ──(TCP: 인증 / 매칭 / 방입장 / 인게임 이벤트)──> [TCP 포트 7777]
-[클라이언트] ──(UDP: 실시간 MOVE 입력)──────────────────> [UDP 포트 7778]
-[클라이언트] <──(UDP: 30fps STATE 위치 브로드캐스트)─────── [서버 틱 루프]
+[클라이언트] ──(TCP: 인증 / 매칭 / 방입장 / 랭킹 / 전적 / 방나가기)──> [TCP 포트 7777]
+[클라이언트] ──(UDP: 실시간 MOVE 입력)──────────────────────────────> [UDP 포트 7778]
+[클라이언트] <──(UDP: 30fps STATE 위치 브로드캐스트)───────────────── [서버 틱 루프]
 ```
 
-### 1. UDP 프로토콜 (실시간 위치 동기화 - 초고속 문자열 구분자 방식)
-수업 5주차 실습(`UdpServer.cs`) 표준 규격을 준수하여 별도 직렬화 오버헤드 없이 구분자(`|`, `,`) 기반으로 처리합니다.
-
-* **C2S 이동 입력 (`MOVE`):**
-  * **포맷:** `MOVE|플레이어ID|시퀀스(seq)|X|Y`
-  * **서버 처리:** 첫 수신 시 UDP EndPoint 자동 등록, `seq <= LastSeq` 패킷 드랍(순서 역전 방지)
-* **S2C 전체 위치 브로드캐스트 (`STATE`):**
-  * **포맷:** `STATE|ID,닉네임,X,Y,점수|ID,닉네임,X,Y,점수|...`
-  * **전송 방식:** 서버 틱 루프에서 30fps(약 33ms) 주기로 `StringBuilder`를 이용해 한 패킷으로 묶어 브로드캐스트 ➔ 클라이언트에서 데드레커닝 및 보간(Interpolation)
-
----
-
-### 2. TCP 프로토콜 (이벤트 & 라이프사이클 - 길이 머리말 패킷)
-4주차 실습 표준 규격(2바이트 패킷 크기 + 2바이트 패킷 ID + 바이트 본문)을 사용하여 유실 없는 통신을 보장합니다.
-
-#### [클라이언트 → 서버 (C2S)]
+### [클라이언트 → 서버 (C2S)]
 | 패킷 ID | 패킷 이름 | 데이터 내용 | 기능 설명 |
 |:---:|:---|:---|:---|
-| 1001 | `C2S_LoginReq` | `string ID, string Password` | 로그인 요청 (MySQL 검증) |
-| 1002 | `C2S_RegisterReq` | `string ID, string Password, string Nickname` | 회원가입 요청 (MySQL 저장) |
+| 1001 | `C2S_LoginReq` | `string Id, string Password` | 로그인 요청 (MySQL 검증) |
+| 1002 | `C2S_RegisterReq` | `string Id, string Password, string Nickname` | 회원가입 요청 (MySQL 저장) |
 | 1003 | `C2S_CheckNicknameReq` | `string Nickname` | 닉네임 중복 검사 |
 | 1004 | `C2S_MatchMakingReq` | - | 방 매칭 요청 (최소 2인 이상 시 방 시작) |
-| 1005 | `C2S_DropInReq` | `string TargetPlayerName` | 특정 유저가 플레이 중인 방에 난입 요청 |
-| 1006 | `C2S_TotalHistoryReq` | - | 전적 조회 요청 (MySQL) |
+| 1005 | `C2S_DropInReq` | `string TargetPlayerName` | 특정 유저 또는 방 번호로 난입 요청 |
+| 1006 | `C2S_TotalHistoryReq` | - | 누적 전적 조회 요청 (MySQL) |
+| 1007 | `C2S_RankingReq` | - | 실시간 순위표 랭킹 요청 (Redis) |
+| 1008 | `C2S_LeaveRoomReq` | - | 로비로 나가기 / 기권 요청 |
+| 1009 | `C2S_RoomListReq` | - | 진행 중인 방 목록 조회 요청 |
 
-#### [서버 → 클라이언트 (S2C)]
+### [서버 → 클라이언트 (S2C)]
 | 패킷 ID | 패킷 이름 | 데이터 내용 | 기능 설명 |
 |:---:|:---|:---|:---|
 | 2001 | `S2C_LoginRes` | `bool Success, int PlayerId, string Nickname, string Message` | 로그인 결과 응답 |
@@ -69,38 +65,50 @@ DYU 게임서버프로그래밍 학기작 서버
 | 2006 | `S2C_DropInRes` | `bool Success, string Message` | 난입 가능 여부 응답 |
 | 2007 | `S2C_GameStartNoti` | `long StartUtcTicks, int LimitSeconds` | 카운트다운(3초) 후 인게임 시작 통지 |
 | 2008 | `S2C_SetItemNoti` | `int ItemId, float X, float Y, int ScoreValue` | 서버가 맵에 아이템 생성 통지 |
-| 2009 | `S2C_GetItemNoti` | `int ItemId, int PlayerId, int CurrentScore, float Scale` | 유저의 아이템 습득 및 크기/점수 증가 통지 (서버 권위 판정) |
+| 2009 | `S2C_GetItemNoti` | `int ItemId, int PlayerId, int CurrentScore, float Scale` | 유저의 아이템 습득 통지 (서버 권위 판정) |
 | 2010 | `S2C_KillPlayerNoti` | `int MurdererId, int DeadPlayerId, int GainedScore` | 30% 겹침 포식 처치 발생 통지 (서버 권위 판정) |
 | 2011 | `S2C_RespawnPlayerNoti`| `int PlayerId, float X, float Y` | 사망 플레이어 5초 후 리스폰 통지 |
 | 2012 | `S2C_ScoreUpdateNoti` | `int PlayerId, int Score, float Scale` | 점수/크기 변동 통지 (Redis 실시간 랭킹 연동) |
-| 2013 | `S2C_GameEndNoti` | `int WinnerId, string WinnerNickname, int FinalScore` | 게임 종료 및 최종 순위 통지 |
-| 2014 | `S2C_TotalHistoryRes` | `List<GameHistory> Histories` | 유저의 누적 전적 목록 전달 |
+| 2013 | `S2C_GameEndNoti` | `int WinnerId, string WinnerNickname, int FinalScore, List<PlayerInfo> FinalRankings` | 게임 종료 및 최종 순위 통지 |
+| 2014 | `S2C_TotalHistoryRes` | `List<GameHistory> Histories` | 유저의 누적 전적 목록 전달 (탈주/부전승 상태 포함) |
+| 2015 | `S2C_RankingRes` | `List<RankingEntry> Rankings` | Redis 실시간 Top 10 순위표 전달 |
+| 2016 | `S2C_LeaveRoomRes` | `bool Success, string Message` | 방 퇴장 결과 응답 |
+| 2017 | `S2C_PlayerLeftNoti` | `int PlayerId, string Nickname, string Reason` | 다른 플레이어의 퇴장/탈주 통지 |
+| 2018 | `S2C_RoomListRes` | `List<RoomSummary> Rooms` | 진행 중인 방 목록 전달 |
 
 ---
 
-## 💾 데이터베이스 및 캐시 연동 (6대 핵심 요소)
-1. **MySQL (RDBMS):**
-   * 유저 계정 인증(`users` 테이블)
-   * 게임 종료 시 유저별 킬, 데스, 최대 점수, 등수 비동기 큐(`match_records`) 저장
-2. **Redis (In-Memory):**
-   * 인게임 실시간 점수 순위표(Sorted Set, `ZADD`/`ZREVRANGE`)
-   * 빠른 유저 온라인 세션 및 랭킹 조회
-3. **MongoDB (Document DB):**
-   * 매치별 전체 타임라인 이벤트 로그(언제 누가 누구를 포식했는지, 아이템 획득 이벤트 등 BSON 문서 저장)
+## 🚀 교수님 로컬 PC 실행 가이드
 
----
+> **💡 데이터베이스 없이도 실행 가능:**  
+> 본 서버는 Graceful Fallback이 구현되어 있어 MySQL, Redis, MongoDB가 설치되어 있지 않거나 꺼져 있어도 게스트/인메모리 모드로 즉시 2인 멀티플레이 테스트가 가능합니다.
 
-## 🚀 개발 우선순위
-1. **1순위 (핵심 루프):**
-   * TCP 로그인 및 기본 방 매칭 (2인 접속)
-   * 게임 시작 카운트다운 및 타이머 (3분)
-   * UDP 캐릭터 이동 좌표 동기화 (MOVE / STATE)
-2. **2순위 (서버 권위 인게임 로직):**
-   * 서버 틱 루프 기반 아이템 스폰 및 습득 판정
-   * 30% 겹침 포식(PK) 판정 및 리스폰
-   * 승리 조건(300점 달성 또는 시간 만료) 처리
-3. **3순위 (영속성 & 추가 기능):**
-   * MySQL 계정/전적 저장
-   * Redis 실시간 순위표 연동
-   * MongoDB 매치 로그 저장
-   * 난입(Drop-in) 처리
+### 1. 데이터베이스 환경 설정 (선택 사항)
+1. **MySQL 스키마 생성:**
+   ```bash
+   mysql -u root -p < sql/schema.sql
+   ```
+2. **설정 파일 (`dbsettings.json`):**
+   `FishGame.Server/dbsettings.sample.json`을 복사하여 동일 경로에 `dbsettings.json`을 생성하고 로컬 비밀번호를 입력합니다. (기본 localhost 바인딩)
+
+### 2. 서버 실행
+터미널에서 아래 명령을 실행합니다.
+```bash
+dotnet run --project FishGame.Server/FishGame.Server.csproj
+```
+- TCP 포트 `7777` 및 UDP 포트 `7778`에서 수신 대기합니다.
+
+### 3. 클라이언트 실행 및 2인 플레이 테스트
+1. Unity 6 에디터에서 `FishGame.Client` 프로젝트를 열고 `SampleScene.unity`를 실행합니다.
+2. 상호작용 검증을 위해 클라이언트를 2개 띄웁니다.
+   - 클라이언트 1: ID `player1` / PW `123` 입력 후 **[로그인]**
+   - 클라이언트 2: ID `player2` / PW `123` 입력 후 **[로그인]**
+3. 양쪽 클라이언트에서 **[🎮 2인 매칭 시작]**을 누르면 자동으로 방이 생성되고 3초 카운트다운 후 인게임이 시작됩니다.
+4. `W`, `A`, `S`, `D`로 먹이를 먹어 점수를 올리고, 상대 물고기와 30% 이상 겹쳐 포식(PK)을 시도해 보세요.
+5. 인게임 중 **[🏠 로비로 나가기 (기권)]**을 누르면 서버 권위 탈주 처리 및 상대방 부전승이 판정되며, 로비에서 **[📊 내 전적]**을 열어 기록된 상태를 확인할 수 있습니다.
+
+### 4. 단위 테스트 실행
+```bash
+dotnet test FishGame.sln
+```
+- xUnit 단위 테스트 13종이 전체 통과합니다.

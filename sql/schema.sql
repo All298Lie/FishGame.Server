@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS `match_records` (
     `final_score` INT DEFAULT 0,
     `max_score` INT DEFAULT 0,
     `rank_in_room` INT DEFAULT 1,
+    `match_status` VARCHAR(20) DEFAULT 'Normal', -- Normal, Surrendered, OpponentLeft, Aborted
     `played_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX `idx_match_id` (`match_id`),
     INDEX `idx_user_id` (`user_id`),

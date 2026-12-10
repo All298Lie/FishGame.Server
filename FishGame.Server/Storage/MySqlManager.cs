@@ -32,6 +32,7 @@ namespace FishGame.Storage
         public int MaxScore { get; set; }
         public int RankInRoom { get; set; }
         public bool IsWinner { get; set; }
+        public string Status { get; set; } = "Normal"; // Normal, Surrendered, OpponentLeft, Aborted
     }
 
     public class MatchSaveData
@@ -81,6 +82,22 @@ namespace FishGame.Storage
                 await using var conn = await OpenAsync();
                 await using var cmd = new MySqlCommand("SELECT VERSION();", conn);
                 var version = await cmd.ExecuteScalarAsync();
+
+                // 마이그레이션: match_records에 match_status 컬럼이 없으면 자동 추가
+                try
+                {
+                    string alterSql = @"
+                        SELECT COUNT(1) FROM information_schema.COLUMNS 
+                        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'match_records' AND COLUMN_NAME = 'match_status';";
+                    await using var cmdCol = new MySqlCommand(alterSql, conn);
+                    long colCount = Convert.ToInt64(await cmdCol.ExecuteScalarAsync());
+                    if (colCount == 0)
+                    {
+                        await using var cmdAlter = new MySqlCommand("ALTER TABLE match_records ADD COLUMN match_status VARCHAR(20) DEFAULT 'Normal';", conn);
+                        await cmdAlter.ExecuteNonQueryAsync();
+                    }
+                }
+                catch { }
 
                 Console.ForegroundColor = ConsoleColor.Green;
                 Console.WriteLine($"[MySQL] 연결 성공 — Version: {version}");
@@ -258,8 +275,8 @@ namespace FishGame.Storage
 
                         // 1. match_records 레코드 삽입
                         string matchSql = @"
-                            INSERT INTO match_records (match_id, user_id, kills, deaths, items_eaten, final_score, max_score, rank_in_room)
-                            VALUES (@matchId, @userId, @kills, @deaths, @itemsEaten, @finalScore, @maxScore, @rank);";
+                            INSERT INTO match_records (match_id, user_id, kills, deaths, items_eaten, final_score, max_score, rank_in_room, match_status)
+                            VALUES (@matchId, @userId, @kills, @deaths, @itemsEaten, @finalScore, @maxScore, @rank, @matchStatus);";
 
                         await using var cmdMatch = new MySqlCommand(matchSql, conn, tx);
                         cmdMatch.Parameters.AddWithValue("@matchId", data.MatchId);
@@ -270,6 +287,7 @@ namespace FishGame.Storage
                         cmdMatch.Parameters.AddWithValue("@finalScore", p.FinalScore);
                         cmdMatch.Parameters.AddWithValue("@maxScore", p.MaxScore);
                         cmdMatch.Parameters.AddWithValue("@rank", p.RankInRoom);
+                        cmdMatch.Parameters.AddWithValue("@matchStatus", p.Status);
                         await cmdMatch.ExecuteNonQueryAsync();
 
                         // 2. users 테이블 누적 통계 갱신
@@ -316,7 +334,8 @@ namespace FishGame.Storage
             {
                 await using var conn = await OpenAsync();
                 string sql = @"
-                    SELECT match_id, kills, deaths, items_eaten, final_score, max_score, rank_in_room, played_at
+                    SELECT match_id, kills, deaths, items_eaten, final_score, max_score, rank_in_room, 
+                           COALESCE(match_status, 'Normal') AS match_status, played_at
                     FROM match_records
                     WHERE user_id = @userId
                     ORDER BY played_at DESC
@@ -329,6 +348,9 @@ namespace FishGame.Storage
                 await using var reader = await cmd.ExecuteReaderAsync();
                 while (await reader.ReadAsync())
                 {
+                    string status = "Normal";
+                    try { status = reader.GetString("match_status"); } catch { }
+
                     list.Add(new TcpPacket.GameHistory
                     {
                         MatchId = reader.GetString("match_id"),
@@ -338,6 +360,7 @@ namespace FishGame.Storage
                         FinalScore = reader.GetInt32("final_score"),
                         MaxScore = reader.GetInt32("max_score"),
                         RankInRoom = reader.GetInt32("rank_in_room"),
+                        Status = status,
                         PlayedAt = reader.GetDateTime("played_at")
                     });
                 }

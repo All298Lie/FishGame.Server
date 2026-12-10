@@ -54,7 +54,8 @@ namespace FishGame.Storage
                     Deaths = p.Deaths,
                     ItemsEaten = p.ItemsEaten,
                     Rank = p.RankInRoom,
-                    IsWinner = p.IsWinner
+                    IsWinner = p.IsWinner,
+                    Status = p.Status
                 }).ToList(),
                 Events = data.Events.Select(e => new MongoEventEntry
                 {
@@ -98,6 +99,9 @@ namespace FishGame.Storage
 
         [BsonElement("is_winner")]
         public bool IsWinner { get; set; }
+
+        [BsonElement("status")]
+        public string Status { get; set; } = "Normal";
     }
 
     [BsonIgnoreExtraElements]

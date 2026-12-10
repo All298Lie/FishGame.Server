@@ -91,5 +91,56 @@ namespace FishGame.Tests
             Assert.Equal((int)PacketId.C2S_LoginReq, (int)PacketHelper.PeekPacketId(loginReqJson));
             Assert.Equal((int)PacketId.S2C_GameStartNoti, (int)PacketHelper.PeekPacketId(gameStartJson));
         }
+
+        [Fact]
+        public void RankingAndLeaveRoomPackets_ShouldSerializeAndDeserializeProperly()
+        {
+            // 1. 랭킹 패킷 검증
+            var rankingRes = new TcpPacket.S2C_RankingRes
+            {
+                Rankings = new List<TcpPacket.RankingEntry>
+                {
+                    new TcpPacket.RankingEntry { Rank = 1, Nickname = "MasterFish", Score = 550 },
+                    new TcpPacket.RankingEntry { Rank = 2, Nickname = "SharkPro", Score = 320 }
+                }
+            };
+            string rankJson = Newtonsoft.Json.JsonConvert.SerializeObject(rankingRes);
+            Assert.Equal((int)PacketId.S2C_RankingRes, (int)PacketHelper.PeekPacketId(rankJson));
+            var parsedRank = Newtonsoft.Json.JsonConvert.DeserializeObject<TcpPacket.S2C_RankingRes>(rankJson);
+            Assert.NotNull(parsedRank);
+            Assert.Equal(2, parsedRank.Rankings.Count);
+            Assert.Equal("MasterFish", parsedRank.Rankings[0].Nickname);
+            Assert.Equal(550, parsedRank.Rankings[0].Score);
+
+            // 2. 방 나가기 및 퇴장 통지 패킷 검증
+            var leaveReq = new TcpPacket.C2S_LeaveRoomReq();
+            string leaveReqJson = Newtonsoft.Json.JsonConvert.SerializeObject(leaveReq);
+            Assert.Equal((int)PacketId.C2S_LeaveRoomReq, (int)PacketHelper.PeekPacketId(leaveReqJson));
+
+            var playerLeftNoti = new TcpPacket.S2C_PlayerLeftNoti
+            {
+                PlayerId = 99,
+                Nickname = "RunawayFish",
+                Reason = "자발적 기권"
+            };
+            string leftNotiJson = Newtonsoft.Json.JsonConvert.SerializeObject(playerLeftNoti);
+            Assert.Equal((int)PacketId.S2C_PlayerLeftNoti, (int)PacketHelper.PeekPacketId(leftNotiJson));
+            var parsedLeft = Newtonsoft.Json.JsonConvert.DeserializeObject<TcpPacket.S2C_PlayerLeftNoti>(leftNotiJson);
+            Assert.NotNull(parsedLeft);
+            Assert.Equal(99, parsedLeft.PlayerId);
+            Assert.Equal("RunawayFish", parsedLeft.Nickname);
+
+            // 3. 전적 경기 상태(Status) 필드 검증
+            var history = new TcpPacket.GameHistory
+            {
+                MatchId = "M123",
+                FinalScore = 150,
+                Status = "Surrendered"
+            };
+            string histJson = Newtonsoft.Json.JsonConvert.SerializeObject(history);
+            var parsedHist = Newtonsoft.Json.JsonConvert.DeserializeObject<TcpPacket.GameHistory>(histJson);
+            Assert.NotNull(parsedHist);
+            Assert.Equal("Surrendered", parsedHist.Status);
+        }
     }
 }

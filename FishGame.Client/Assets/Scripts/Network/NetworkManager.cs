@@ -67,6 +67,7 @@ namespace FishGame.Network
             Tcp.OnMatchNoti += HandleMatchNoti;
             Tcp.OnDropInRes += HandleDropInRes;
             Tcp.OnGameEndNoti += HandleGameEndNoti;
+            Tcp.OnLeaveRoomRes += HandleLeaveRoomRes;
         }
 
         private void Update()
@@ -165,6 +166,30 @@ namespace FishGame.Network
             await Tcp.SendAsync(req);
         }
 
+        public async Task RequestRankingAsync()
+        {
+            if (!Tcp.IsConnected) return;
+
+            var req = new TcpPacket.C2S_RankingReq();
+            await Tcp.SendAsync(req);
+        }
+
+        public async Task RequestLeaveRoomAsync()
+        {
+            if (!Tcp.IsConnected) return;
+
+            var req = new TcpPacket.C2S_LeaveRoomReq();
+            await Tcp.SendAsync(req);
+        }
+
+        public async Task RequestRoomListAsync()
+        {
+            if (!Tcp.IsConnected) return;
+
+            var req = new TcpPacket.C2S_RoomListReq();
+            await Tcp.SendAsync(req);
+        }
+
         public void SendMove(float x, float y, float angle = 0f)
         {
             if (!Udp.IsRunning || MyPlayerId <= 0) return;
@@ -212,6 +237,15 @@ namespace FishGame.Network
         {
             Debug.Log($"[NetworkManager] 게임 종료 - 승자: {noti.WinnerNickname} ({noti.FinalScore}점)");
             CurrentRoomId = null;
+        }
+
+        private void HandleLeaveRoomRes(TcpPacket.S2C_LeaveRoomRes res)
+        {
+            if (res.Success)
+            {
+                Debug.Log($"[NetworkManager] 방 퇴장 성공 - {res.Message}");
+                CurrentRoomId = null;
+            }
         }
 
         #endregion

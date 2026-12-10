@@ -40,6 +40,7 @@ namespace FishGame.Game
         public RoomState State { get; private set; } = RoomState.Waiting;
 
         private readonly ConcurrentDictionary<int, ClientSession> _players = new();
+        private readonly List<PlayerMatchEntry> _leftPlayers = new();
         private readonly ConcurrentDictionary<int, Item> _items = new();
         private readonly List<MatchEventItem> _matchEvents = new();
         private readonly Random _rand = new();
@@ -103,15 +104,74 @@ namespace FishGame.Game
 
         public void Leave(ClientSession session)
         {
+            _ = LeaveAsync(session, "연결 종료", true);
+        }
+
+        public async Task LeaveAsync(ClientSession session, string reason = "퇴장", bool isDisconnect = false)
+        {
             if (_players.TryRemove(session.PlayerId, out _))
             {
                 session.CurrentRoomId = null;
-                Console.WriteLine($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 퇴장 (남은 인원: {_players.Count}명)");
+                Console.WriteLine($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 퇴장 - 사유: {reason} (남은 인원: {_players.Count}명)");
 
-                // 플레이 중 인원이 모두 나가면 방 정리
+                // 게임 진행 중 탈주한 경우 탈주자 전적 기록 보관
+                if (State == RoomState.Playing || State == RoomState.Countdown)
+                {
+                    lock (_leftPlayers)
+                    {
+                        _leftPlayers.Add(new PlayerMatchEntry
+                        {
+                            UserId = session.DbUserId ?? 0,
+                            SessionPlayerId = session.PlayerId,
+                            Nickname = session.Nickname,
+                            Kills = session.Kills,
+                            Deaths = session.Deaths,
+                            ItemsEaten = session.ItemsEaten,
+                            FinalScore = session.Score,
+                            MaxScore = session.MaxScore,
+                            RankInRoom = _players.Count + _leftPlayers.Count + 1,
+                            IsWinner = false,
+                            Status = "Surrendered" // 탈주 / 기권 상태
+                        });
+                    }
+
+                    lock (_matchEvents)
+                    {
+                        _matchEvents.Add(new MatchEventItem
+                        {
+                            ElapsedSeconds = (DateTime.UtcNow - _gameStartTime).TotalSeconds,
+                            EventType = "leave",
+                            Actor = session.Nickname,
+                            Target = reason
+                        });
+                    }
+                }
+
+                // 남아있는 다른 플레이어들에게 퇴장 통지
+                await BroadcastAsync(new TcpPacket.S2C_PlayerLeftNoti
+                {
+                    PlayerId = session.PlayerId,
+                    Nickname = session.Nickname,
+                    Reason = reason
+                });
+
+                // 게임 진행 중 남아있는 인원이 1명이면 상대방 기권으로 승리 판정
+                if (State == RoomState.Playing && _players.Count == 1)
+                {
+                    var lastPlayer = _players.Values.FirstOrDefault();
+                    if (lastPlayer != null)
+                    {
+                        Console.WriteLine($"[GameRoom {RoomId}] 🏆 상대방 퇴장으로 {lastPlayer.Nickname} 부전승 처리");
+                        _ = EndGameAsync("상대방 기권으로 부전승", lastPlayer);
+                        return;
+                    }
+                }
+
+                // 방에 아무도 없으면 방 종료 및 정리
                 if (_players.Count == 0 && State != RoomState.Finished)
                 {
                     StopGame();
+                    RoomManager.Instance.RemoveRoom(RoomId);
                 }
             }
         }
@@ -546,12 +606,16 @@ namespace FishGame.Game
             // Storage 계층(MySQL match_records, Mongo game_logs, Redis ZSET) 비동기 저장 큐에 전송
             try
             {
-                var matchSaveData = new MatchSaveData
+                var allPlayerEntries = new List<PlayerMatchEntry>();
+
+                // 1. 현재 잔류 플레이어 기록
+                bool isOpponentLeft = reason.Contains("상대방 기권");
+                foreach (var p in _players.Values)
                 {
-                    RoomId = this.RoomId,
-                    StartedAt = _gameStartTime,
-                    EndedAt = DateTime.UtcNow,
-                    Players = _players.Values.Select(p => new PlayerMatchEntry
+                    bool isWin = winner != null && p.PlayerId == winner.PlayerId;
+                    string status = isOpponentLeft && isWin ? "OpponentLeft" : "Normal";
+
+                    allPlayerEntries.Add(new PlayerMatchEntry
                     {
                         UserId = p.DbUserId ?? 0,
                         SessionPlayerId = p.PlayerId,
@@ -562,8 +626,23 @@ namespace FishGame.Game
                         FinalScore = p.Score,
                         MaxScore = p.MaxScore,
                         RankInRoom = sortedRankings.FindIndex(r => r.PlayerId == p.PlayerId) + 1,
-                        IsWinner = winner != null && p.PlayerId == winner.PlayerId
-                    }).ToList(),
+                        IsWinner = isWin,
+                        Status = status
+                    });
+                }
+
+                // 2. 도중 탈주한 플레이어 기록 병합
+                lock (_leftPlayers)
+                {
+                    allPlayerEntries.AddRange(_leftPlayers);
+                }
+
+                var matchSaveData = new MatchSaveData
+                {
+                    RoomId = this.RoomId,
+                    StartedAt = _gameStartTime,
+                    EndedAt = DateTime.UtcNow,
+                    Players = allPlayerEntries,
                     Events = new List<MatchEventItem>(_matchEvents)
                 };
 
@@ -573,6 +652,13 @@ namespace FishGame.Game
             {
                 Console.WriteLine($"[GameRoom {RoomId}] 전적 Enqueue 실패: {ex.Message}");
             }
+
+            // 게임 종료 후 세션들의 CurrentRoomId 초기화 및 룸 매니저에서 방 제거
+            foreach (var p in _players.Values)
+            {
+                p.CurrentRoomId = null;
+            }
+            RoomManager.Instance.RemoveRoom(RoomId);
         }
 
         public void StopGame()

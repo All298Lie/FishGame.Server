@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Tasks;
@@ -113,6 +114,18 @@ namespace FishGame.Network
 
                 case PacketId.C2S_TotalHistoryReq:
                     await HandleTotalHistoryAsync(json);
+                    break;
+
+                case PacketId.C2S_RankingReq:
+                    await HandleRankingAsync();
+                    break;
+
+                case PacketId.C2S_LeaveRoomReq:
+                    await HandleLeaveRoomAsync();
+                    break;
+
+                case PacketId.C2S_RoomListReq:
+                    await HandleRoomListAsync();
                     break;
 
                 default:
@@ -306,6 +319,55 @@ namespace FishGame.Network
                 Histories = histories
             };
 
+            await SendAsync(res);
+        }
+
+        private async Task HandleRankingAsync()
+        {
+            Console.WriteLine($"[실시간 랭킹 요청] PlayerId:{PlayerId}");
+
+            var topRankings = await RedisManager.GetTopRankingsAsync(10);
+            var res = new TcpPacket.S2C_RankingRes
+            {
+                Rankings = topRankings.Select(r => new TcpPacket.RankingEntry
+                {
+                    Rank = r.Rank,
+                    Nickname = r.Nickname,
+                    Score = r.Score
+                }).ToList()
+            };
+
+            await SendAsync(res);
+        }
+
+        private async Task HandleLeaveRoomAsync()
+        {
+            Console.WriteLine($"[방 나가기 요청] PlayerId:{PlayerId}, Nickname:{Nickname}");
+
+            if (CurrentRoomId.HasValue)
+            {
+                var room = RoomManager.Instance.FindRoom(CurrentRoomId.Value);
+                if (room != null)
+                {
+                    await room.LeaveAsync(this, "자발적 기권/퇴장", false);
+                }
+                CurrentRoomId = null;
+            }
+
+            await SendAsync(new TcpPacket.S2C_LeaveRoomRes
+            {
+                Success = true,
+                Message = "방에서 성공적으로 퇴장했습니다."
+            });
+        }
+
+        private async Task HandleRoomListAsync()
+        {
+            var summaries = RoomManager.Instance.GetRoomSummaries();
+            var res = new TcpPacket.S2C_RoomListRes
+            {
+                Rooms = summaries
+            };
             await SendAsync(res);
         }
 

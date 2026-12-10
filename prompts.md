@@ -102,3 +102,14 @@
   3. 라벨 너비를 65px로 확장하고 `wordWrap = false`를 적용하여 '닉네임:' 라벨이 2줄로 줄바꿈되는 현상을 해결함.
   4. UDP `MOVE` 및 `STATE` 패킷에 회전각(`Angle`) 필드를 추가(`Packets.cs`, `UdpServer.cs`, `UdpNetworkClient.cs`)하여 로컬 물고기가 바라보는 각도를 30fps로 동기화하고, 원격 물고기(`FishController.cs`)가 멈춰 있을 때도 상대방 화면에 동일한 방향을 바라보도록 `_targetAngle` 회전 보간을 완성함.
   5. `ProjectSettings.asset`을 `activeInputHandler: 1`로 재지정하고, `FishController.cs`에서 레거시 폴백을 제거하여 Unity 6 New Input System(`Keyboard.current`) 전용으로 깔끔하게 조작 시스템을 단일화함.
+
+### [로비 고도화 및 예외 처리] 로비 심화(매칭/난입/전적/랭킹), 방 나가기 및 비정상 상황(탈주/부전승) 전적 기록 시스템 구현
+- **일시:** 2026-12-10
+- **프롬프트:** "작업 로드맵에서 추가하고싶은게 있어. 하나, 로비 심화. 매칭 시작, 게임 난입, 전적 확인, 랭킹 확인 등의 버튼을 만들어서 각자 용도에 맞게 작동될 수 있도록 하고싶어. 하나, 로비/게임 내에서 게임종료가 가능한 나가기 버튼을 만들어주고, 게임 내에서는 로비로 나가는 버튼까지 만들어줘. 게임에서 로비로 나갈때 서버 권위적으로 나가기 처리가 필요한경우 필요한 패킷을 추가해도 좋아. 전적 확인의 경우, 게임 탈주, 방터짐 등의 예상외의 상황도 기록이 되었으면 좋겠어."
+- **결과를 어떻게 썼나:** 고쳐서
+- **내가 고친 부분:**
+  1. **프로토콜 및 패킷 확장:** `C2S_RankingReq`(1007), `C2S_LeaveRoomReq`(1008), `C2S_RoomListReq`(1009), `S2C_RankingRes`(2015), `S2C_LeaveRoomRes`(2016), `S2C_PlayerLeftNoti`(2017), `S2C_RoomListRes`(2018) 패킷 정의 및 `GameHistory.Status` 필드를 신설함.
+  2. **서버 권위 방 나가기 및 탈주 처리:** `GameRoom.cs`에 `LeaveAsync`를 구현하여 게임 중 퇴장 시 방 내 타 플레이어에게 `S2C_PlayerLeftNoti`를 브로드캐스트하고, 탈주 유저의 상태를 `Surrendered`로 전적 큐에 등록함. 진행 중 플레이어가 1명만 남을 시 남은 플레이어에게 `OpponentLeft`(부전승) 판정을 내려 게임을 즉시 종료하고 방 정리(`RemoveRoom`) 및 참가자 `CurrentRoomId = null` 초기화로 재매칭 불가를 방지함.
+  3. **데이터베이스 스키마 및 저장 큐 확장:** `sql/schema.sql`의 `match_records` 테이블에 `match_status` 컬럼을 추가하고, `MySqlManager.cs` 및 `MongoManager.cs`에서 경기 결과 상태(Normal, Surrendered, OpponentLeft, Aborted)를 영구 저장 및 조회할 수 있도록 파이프라인을 확장함. `RedisManager.cs`에 인메모리 폴백 순위표를 지원하여 DB 미연동 환경에서도 랭킹 조회가 안전하게 동작하도록 함.
+  4. **클라이언트 로비 & 인게임 UI 심화:** `GameManager.cs`에 2인 매칭, 진행 중인 방 목록 조회 및 난입 팝업, MySQL 연동 누적 전적 테이블 팝업(일시, 상태, 점수, K/D, 먹이), Redis 연동 실시간 Top 10 순위표 팝업을 구현함. 로비 및 인게임 화면에 로비 복귀(기권) 및 게임 종료(`Application.Quit`) 버튼을 배치함.
+  5. **단위 테스트 검증:** 신규 프로토콜 직렬화 및 경기 상태 보존 검증 xUnit 테스트를 추가하여 총 13종 테스트 100% 통과 확인.
