@@ -89,11 +89,11 @@ FishGame.Server/
 └── FishGame.Client/              # [클라이언트] Unity 6 (6000.3.11f1) 프로젝트
     ├── Assets/
     │   └── Scripts/
+    │       ├── Bootstrap.cs      # [구현 완료] 씬 로드 시 Network/GameManager 자동 부팅
     │       ├── Config/           # [구현 완료] GameConfig.cs (서버 IP, 포트, 맵 경계)
     │       ├── Protocol/         # [구현 완료] Packets.cs, PacketHelper.cs (서버와 100% 동일 규격)
     │       ├── Network/          # [구현 완료] NetworkManager.cs, TcpNetworkClient.cs, UdpNetworkClient.cs
-    │       ├── Game/             # (다음 단계) GameManager, FishController, Interpolation, ItemView
-    │       └── UI/               # (다음 단계) LoginUI, LobbyUI, InGameUI, ScoreboardUI
+    │       └── Game/             # [구현 완료] GameManager, FishController, ItemView, SpriteFactory
     └── README.md                 # 유니티 프로젝트 설정 안내
 ```
 

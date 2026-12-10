@@ -185,6 +185,7 @@ namespace FishGame.Game
             await session.SendAsync(new TcpPacket.S2C_DropInRes
             {
                 Success = true,
+                RoomId = room.RoomId,
                 Message = $"방 {room.RoomId}번에 난입 성공"
             });
 

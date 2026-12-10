@@ -174,6 +174,7 @@ namespace FishGame.Protocol
         public class S2C_DropInRes : BasePacket
         {
             public bool Success { get; set; }
+            public int RoomId { get; set; }
             public string Message { get; set; } = string.Empty;
 
             public S2C_DropInRes() : base(PacketId.S2C_DropInRes) { }

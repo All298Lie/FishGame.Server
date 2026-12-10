@@ -70,3 +70,15 @@
 - **프롬프트:** "유니티 클라이언트 네트워크 기반 구축 작업을 진행해줘."
 - **결과를 어떻게 썼나:** 고쳐서
 - **내가 고친 부분:** Unity 6 환경에서 서버와 100% 동일한 패킷 규격(4바이트 길이 머리말 + UTF-8 JSON 본문)을 송수신할 수 있도록 `FishGame.Client/Assets/Scripts/`에 `Protocol/`, `Network/`, `Config/` 계층을 구축함. `manifest.json`에 `com.unity.nuget.newtonsoft-json` 의존성을 안전 주입하고, `ConcurrentQueue` 기반 메인 스레드 안전 디스패처를 탑재한 `TcpNetworkClient.cs`와 Windows ICMP 오류 방어 및 초저지연 MOVE 송신/STATE 수신을 담당하는 `UdpNetworkClient.cs`를 구현함. 이를 총괄하는 싱글톤 `NetworkManager.cs`를 작성하고, `FishGame.Tests`에 UDP 프로토콜 대칭성 및 JSON 패킷 추출 단위 테스트 3종을 추가하여 총 12종 단위 테스트 100% 통과 완료.
+
+### [클라이언트 게임플레이] GameManager, FishController 및 절차적 렌더링/보간 시스템 구축
+- **일시:** 2026-12-10
+- **프롬프트:** "게임매니저와 피시컨트롤러 작업해줘."
+- **결과를 어떻게 썼나:** 고쳐서
+- **내가 고친 부분:** 외부 에셋 파일 의존성 없이 압축 해제 후 즉시 렌더링되도록 런타임 절차적 스프라이트 생성기(`SpriteFactory.cs`)를 구현하고, WASD 유영 조작, 30fps UDP `MOVE` 전송, 원격 플레이어 30fps 위치/회전/크기 선형 보간(Interpolation) 및 사망/리스폰 시각 효과를 담은 `FishController.cs`를 구현함. 먹이 시각화(`ItemView.cs`), 2D 정사영 심해 카메라 추적, 아레나 테두리 렌더링, OnGUI 기반 로그인/매칭/3분 타이머/킬 로그/최종 순위표 HUD를 갖춘 `GameManager.cs`와 자동 부팅(`Bootstrap.cs`)을 연동함.
+
+### [버그 수정] 유니티 클라이언트 S2C_DropInRes.RoomId 컴파일 에러 해결
+- **일시:** 2026-12-10
+- **프롬프트:** "확인하려했는데 유니티 클라이언트를 켜서 확인해보니깐 패킷 관련해서 컴파일 오류가 뜨는데 확인해줘."
+- **결과를 어떻게 썼나:** 고쳐서
+- **내가 고친 부분:** Unity Editor.log를 분석하여 `NetworkManager.cs(206,37)`에서 `TcpPacket.S2C_DropInRes` 패킷 모델에 `RoomId` 필드가 누락되어 발생한 `CS1061` 컴파일 오류를 식별함. 서버 및 클라이언트의 `Packets.cs` 내 `S2C_DropInRes` 클래스에 `public int RoomId { get; set; }` 프로퍼티를 추가하고, `RoomManager.cs`에서 난입 성공 시 해당 방 ID를 담아 응답하도록 일치 수정하여 Unity 에디터 컴파일 에러를 100% 해소함.
