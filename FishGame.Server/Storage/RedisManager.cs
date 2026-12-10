@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using StackExchange.Redis;
+
+namespace FishGame.Storage
+{
+    public class RedisRankingEntry
+    {
+        public int Rank { get; set; }
+        public string Nickname { get; set; } = string.Empty;
+        public int Score { get; set; }
+    }
+
+    /// <summary>
+    /// Redis 인메모리 캐시 및 실시간 랭킹 순위표 관리자
+    /// (Sorted Set 기반 실시간 ZADD, ZREVRANGE)
+    /// </summary>
+    public static class RedisManager
+    {
+        public const string RANKING_KEY = "fishgame:rank:score";
+        private static ConnectionMultiplexer? _mux;
+
+        public static bool IsAvailable => _mux != null && _mux.IsConnected;
+        public static IDatabase? Database => _mux?.GetDatabase();
+
+        public static async Task<bool> ConnectAsync()
+        {
+            if (!DbConfig.IsLoaded)
+            {
+                DbConfig.LoadSettings();
+            }
+
+            try
+            {
+                string config = $"{DbConfig.RedisConfig},connectTimeout=3000,abortConnect=false";
+                var mux = await ConnectionMultiplexer.ConnectAsync(config);
+
+                if (!mux.IsConnected)
+                {
+                    Console.ForegroundColor = ConsoleColor.Yellow;
+                    Console.WriteLine($"[Redis] 연결 실패 ({DbConfig.RedisConfig}) — Redis 없이 인게임 순위표만 로컬로 표시됩니다.");
+                    Console.ResetColor();
+                    _mux = mux;
+                    return false;
+                }
+
+                var ping = await mux.GetDatabase().PingAsync();
+                Console.ForegroundColor = ConsoleColor.Green;
+                Console.WriteLine($"[Redis] 연결 성공 — PING: {ping.TotalMilliseconds:0.0}ms");
+                Console.ResetColor();
+
+                _mux = mux;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.ForegroundColor = ConsoleColor.Yellow;
+                Console.WriteLine($"[Redis] 연결 실패 ({ex.Message}) — Redis 없이 구동됩니다.");
+                Console.ResetColor();
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 최고 점수 갱신 (기존 점수보다 높을 때만 ZADD)
+        /// </summary>
+        public static async Task<bool> UpdateScoreAsync(string nickname, int score)
+        {
+            if (!IsAvailable || Database == null) return false;
+
+            try
+            {
+                double? current = await Database.SortedSetScoreAsync(RANKING_KEY, nickname);
+                if (current == null || score > current.Value)
+                {
+                    await Database.SortedSetAddAsync(RANKING_KEY, nickname, score);
+                    return true;
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Redis ZADD 에러] {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 상위 N명 순위표 조회 (ZREVRANGE)
+        /// </summary>
+        public static async Task<List<RedisRankingEntry>> GetTopRankingsAsync(int count = 10)
+        {
+            var results = new List<RedisRankingEntry>();
+            if (!IsAvailable || Database == null) return results;
+
+            try
+            {
+                var entries = await Database.SortedSetRangeByRankWithScoresAsync(
+                    RANKING_KEY, 0, count - 1, Order.Descending);
+
+                int rank = 1;
+                foreach (var entry in entries)
+                {
+                    results.Add(new RedisRankingEntry
+                    {
+                        Rank = rank++,
+                        Nickname = entry.Element.ToString(),
+                        Score = (int)entry.Score
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Redis ZREVRANGE 에러] {ex.Message}");
+            }
+
+            return results;
+        }
+
+        /// <summary>
+        /// 특정 유저의 순위 및 최고 점수 조회
+        /// </summary>
+        public static async Task<(int Rank, int Score)?> GetUserRankAsync(string nickname)
+        {
+            if (!IsAvailable || Database == null) return null;
+
+            try
+            {
+                long? rank0 = await Database.SortedSetRankAsync(RANKING_KEY, nickname, Order.Descending);
+                double? score = await Database.SortedSetScoreAsync(RANKING_KEY, nickname);
+
+                if (rank0 != null && score != null)
+                {
+                    return ((int)rank0.Value + 1, (int)score.Value);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Redis ZRANK 에러] {ex.Message}");
+            }
+
+            return null;
+        }
+    }
+}

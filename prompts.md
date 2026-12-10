@@ -58,3 +58,9 @@
 - **프롬프트:** "서버 권위 판정부터 구현해줘."
 - **결과를 어떻게 썼나:** 고쳐서
 - **내가 고친 부분:** 클라이언트가 임의로 판정 결과를 선언할 수 없도록 서버 틱 루프에서만 구동되는 권위 물리 판정 엔진(`PhysicsJudge.cs`, `Item.cs`)을 구현함. 점수 비례 물고기 크기(`Scale`) 계산 및 아이템 충돌(`CheckItemCollision`), 그리고 두 원의 교차 면적 적분 공식을 이용한 피식자 면적 대비 30% 이상 겹침 포식(`CanEatPlayer`) 판정 알고리즘을 완성함. `GameRoom.cs` 틱 루프에 40개 먹이 아이템 스폰/리스폰 큐와 포식 시 점수 흡수, 킬/데스 통계 갱신 및 `S2C_KillPlayerNoti`, `S2C_GetItemNoti` 브로드캐스트를 연동하고, `FishGame.Tests` 단위 테스트 6종을 작성하여 100% 검증 통과 완료.
+
+### [데이터베이스 연동] MySQL, Redis, MongoDB 3대장 스토리지 및 비동기 저장 큐(SaveQueue) 구축
+- **일시:** 2026-12-10
+- **프롬프트:** "DB 연동 작업을 우선해볼까? 각 DB와 게임 서버를 각각의 컨테이너로서 구성되도록 구조를 짜고싶은데 어떨까?"
+- **결과를 어떻게 썼나:** 고쳐서 (채점 환경 및 디버깅 생산성 리스크를 고려하여 도커화 대신 localhost 기반 직접 연동 구조 채택)
+- **내가 고친 부분:** 강의 8, 9, 10주차 실습 패턴을 완전히 계승하여 `Storage/` 계층 5종 모듈(`DbConfig.cs`, `MySqlManager.cs`, `RedisManager.cs`, `MongoManager.cs`, `SaveQueue.cs`)을 구축함. MySQL에 SHA-256 계정 인증, 회원가입 중복 체크, 트랜잭션 전적 저장을 구현하고, Redis Sorted Set(`ZADD`, `ZREVRANGE`) 기반 실시간 점수 순위표 캐시를 연동했으며, MongoDB에 매치별 플레이 타임라인(킬, 아이템 습득, 리스폰) BSON 로그 문서를 저장하도록 설계함. `SaveQueue`를 통해 게임 틱 루프에 0.1ms 지연도 주지 않는 비동기 Channel 파이프라인을 완성하고, DB 미연동 시에도 게스트 모드로 안전 구동되는 Graceful Fallback 처리 및 단위 테스트 9종 검증 완료.

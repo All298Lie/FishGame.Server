@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Threading.Tasks;
 using FishGame.Game;
 using FishGame.Protocol;
+using FishGame.Storage;
 using Newtonsoft.Json;
 
 namespace FishGame.Network
@@ -130,19 +131,50 @@ namespace FishGame.Network
 
             Console.WriteLine($"[로그인 요청] PlayerId:{PlayerId}, ID:{req.Id}");
 
-            // TODO: 8주차 MySQL 연동 완료 시 MySqlManager를 통한 인증으로 대체
-            // 현재는 프로토콜 및 세션 검증을 위해 기본 게스트 로그인 승인
-            Nickname = string.IsNullOrWhiteSpace(req.Id) ? $"Player_{PlayerId}" : req.Id;
+            // 1. MySQL DB가 활성화된 경우 실제 계정 인증 수행
+            if (MySqlManager.IsAvailable)
+            {
+                var (success, user, msg) = await MySqlManager.AuthenticateUserAsync(req.Id, req.Password);
+                if (success && user != null)
+                {
+                    DbUserId = user.Id;
+                    Nickname = user.Nickname;
 
-            var res = new TcpPacket.S2C_LoginRes
+                    var res = new TcpPacket.S2C_LoginRes
+                    {
+                        Success = true,
+                        PlayerId = this.PlayerId,
+                        Nickname = this.Nickname,
+                        Message = "로그인 성공"
+                    };
+                    await SendAsync(res);
+                    return;
+                }
+                else
+                {
+                    var res = new TcpPacket.S2C_LoginRes
+                    {
+                        Success = false,
+                        PlayerId = this.PlayerId,
+                        Nickname = string.Empty,
+                        Message = msg
+                    };
+                    await SendAsync(res);
+                    return;
+                }
+            }
+
+            // 2. DB 미연동 시 기본 게스트 로그인 폴백
+            Nickname = string.IsNullOrWhiteSpace(req.Id) ? $"Player_{PlayerId}" : req.Id;
+            var guestRes = new TcpPacket.S2C_LoginRes
             {
                 Success = true,
                 PlayerId = this.PlayerId,
                 Nickname = this.Nickname,
-                Message = "로그인 성공"
+                Message = "게스트 모드 로그인 성공 (DB 미연결)"
             };
 
-            await SendAsync(res);
+            await SendAsync(guestRes);
         }
 
         private async Task HandleRegisterAsync(string json)
@@ -152,14 +184,25 @@ namespace FishGame.Network
 
             Console.WriteLine($"[회원가입 요청] ID:{req.Id}, Nickname:{req.Nickname}");
 
-            // TODO: MySQL 연동 시 계정 중복 체크 및 insert
-            var res = new TcpPacket.S2C_RegisterRes
+            if (MySqlManager.IsAvailable)
             {
-                Success = true,
-                Message = "회원가입 완료"
-            };
-
-            await SendAsync(res);
+                var (success, userId, message) = await MySqlManager.RegisterUserAsync(req.Id, req.Password, req.Nickname);
+                var res = new TcpPacket.S2C_RegisterRes
+                {
+                    Success = success,
+                    Message = message
+                };
+                await SendAsync(res);
+            }
+            else
+            {
+                var res = new TcpPacket.S2C_RegisterRes
+                {
+                    Success = false,
+                    Message = "DB 연결이 활성화되어 있지 않아 회원가입을 처리할 수 없습니다."
+                };
+                await SendAsync(res);
+            }
         }
 
         private async Task HandleCheckNicknameAsync(string json)
@@ -167,15 +210,36 @@ namespace FishGame.Network
             var req = JsonConvert.DeserializeObject<TcpPacket.C2S_CheckNicknameReq>(json);
             if (req == null) return;
 
-            bool isDuplicated = SessionManager.Instance.FindByNickname(req.Nickname) != null;
-
-            var res = new TcpPacket.S2C_CheckNicknameRes
+            // 1. 현재 접속 중인 세션 중복 검사
+            bool isOnline = SessionManager.Instance.FindByNickname(req.Nickname) != null;
+            if (isOnline)
             {
-                Available = !isDuplicated,
-                Message = isDuplicated ? "이미 사용 중인 닉네임입니다." : "사용 가능한 닉네임입니다."
-            };
+                await SendAsync(new TcpPacket.S2C_CheckNicknameRes
+                {
+                    Available = false,
+                    Message = "현재 게임에 접속 중인 닉네임입니다."
+                });
+                return;
+            }
 
-            await SendAsync(res);
+            // 2. MySQL DB 닉네임 중복 검사
+            if (MySqlManager.IsAvailable)
+            {
+                var (available, msg) = await MySqlManager.CheckNicknameAsync(req.Nickname);
+                await SendAsync(new TcpPacket.S2C_CheckNicknameRes
+                {
+                    Available = available,
+                    Message = msg
+                });
+            }
+            else
+            {
+                await SendAsync(new TcpPacket.S2C_CheckNicknameRes
+                {
+                    Available = true,
+                    Message = "사용 가능한 닉네임입니다. (DB 미연동)"
+                });
+            }
         }
 
         private async Task HandleMatchMakingAsync(string json)
@@ -197,10 +261,16 @@ namespace FishGame.Network
         {
             Console.WriteLine($"[전적 조회 요청] PlayerId:{PlayerId}");
 
-            // TODO: MySQL에서 match_records 조회
+            var histories = new System.Collections.Generic.List<TcpPacket.GameHistory>();
+
+            if (DbUserId.HasValue && MySqlManager.IsAvailable)
+            {
+                histories = await MySqlManager.GetUserHistoryAsync(DbUserId.Value);
+            }
+
             var res = new TcpPacket.S2C_TotalHistoryRes
             {
-                Histories = new System.Collections.Generic.List<TcpPacket.GameHistory>()
+                Histories = histories
             };
 
             await SendAsync(res);

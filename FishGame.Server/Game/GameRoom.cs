@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FishGame.Network;
 using FishGame.Protocol;
+using FishGame.Storage;
 
 namespace FishGame.Game
 {
@@ -40,6 +41,7 @@ namespace FishGame.Game
 
         private readonly ConcurrentDictionary<int, ClientSession> _players = new();
         private readonly ConcurrentDictionary<int, Item> _items = new();
+        private readonly List<MatchEventItem> _matchEvents = new();
         private readonly Random _rand = new();
 
         private CancellationTokenSource? _roomCts;
@@ -304,6 +306,18 @@ namespace FishGame.Game
                         player.MaxScore = Math.Max(player.MaxScore, player.Score);
                         player.Scale = PhysicsJudge.CalculateScale(player.Score);
 
+                        lock (_matchEvents)
+                        {
+                            _matchEvents.Add(new MatchEventItem
+                            {
+                                ElapsedSeconds = (DateTime.UtcNow - _gameStartTime).TotalSeconds,
+                                EventType = "pickup",
+                                Actor = player.Nickname,
+                                ScoreValue = item.ScoreValue,
+                                CurrentScore = player.Score
+                            });
+                        }
+
                         var getItemNoti = new TcpPacket.S2C_GetItemNoti
                         {
                             ItemId = item.ItemId,
@@ -381,6 +395,19 @@ namespace FishGame.Game
                         p1.Scale = PhysicsJudge.CalculateScale(p1.Score);
 
                         Console.WriteLine($"[GameRoom {RoomId}] 🐟 포식 발생! {p1.Nickname}(+{gainedScore}점) -> {p2.Nickname} (피식자 겹침비율: {overlapRatio * 100:F0}%)");
+
+                        lock (_matchEvents)
+                        {
+                            _matchEvents.Add(new MatchEventItem
+                            {
+                                ElapsedSeconds = (DateTime.UtcNow - _gameStartTime).TotalSeconds,
+                                EventType = "kill",
+                                Actor = p1.Nickname,
+                                Target = p2.Nickname,
+                                ScoreValue = gainedScore,
+                                CurrentScore = p1.Score
+                            });
+                        }
 
                         // 1. 킬 이벤트 통지
                         var killNoti = new TcpPacket.S2C_KillPlayerNoti
@@ -460,6 +487,16 @@ namespace FishGame.Game
                                 Y = player.Y
                             };
 
+                            lock (_matchEvents)
+                            {
+                                _matchEvents.Add(new MatchEventItem
+                                {
+                                    ElapsedSeconds = (DateTime.UtcNow - _gameStartTime).TotalSeconds,
+                                    EventType = "respawn",
+                                    Actor = player.Nickname
+                                });
+                            }
+
                             _ = BroadcastAsync(respawnNoti);
                             Console.WriteLine($"[GameRoom {RoomId}] {player.Nickname} (ID:{player.PlayerId}) 리스폰 완료 ({player.X:F1}, {player.Y:F1})");
                         }
@@ -506,7 +543,36 @@ namespace FishGame.Game
 
             _items.Clear();
 
-            // TODO: Storage 계층(MySQL match_records, Mongo game_logs, Redis ZSET) 저장 트리거
+            // Storage 계층(MySQL match_records, Mongo game_logs, Redis ZSET) 비동기 저장 큐에 전송
+            try
+            {
+                var matchSaveData = new MatchSaveData
+                {
+                    RoomId = this.RoomId,
+                    StartedAt = _gameStartTime,
+                    EndedAt = DateTime.UtcNow,
+                    Players = _players.Values.Select(p => new PlayerMatchEntry
+                    {
+                        UserId = p.DbUserId ?? 0,
+                        SessionPlayerId = p.PlayerId,
+                        Nickname = p.Nickname,
+                        Kills = p.Kills,
+                        Deaths = p.Deaths,
+                        ItemsEaten = p.ItemsEaten,
+                        FinalScore = p.Score,
+                        MaxScore = p.MaxScore,
+                        RankInRoom = sortedRankings.FindIndex(r => r.PlayerId == p.PlayerId) + 1,
+                        IsWinner = winner != null && p.PlayerId == winner.PlayerId
+                    }).ToList(),
+                    Events = new List<MatchEventItem>(_matchEvents)
+                };
+
+                SaveQueue.Enqueue(matchSaveData);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[GameRoom {RoomId}] 전적 Enqueue 실패: {ex.Message}");
+            }
         }
 
         public void StopGame()
