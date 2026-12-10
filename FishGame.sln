@@ -5,6 +5,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FishGame.Server", "FishGame.Server\FishGame.Server.csproj", "{06CDBC01-D6CD-4A6D-8738-1C18356D0D96}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FishGame.Tests", "FishGame.Tests\FishGame.Tests.csproj", "{547D51C9-E3D0-41A1-94E7-888607B37949}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,6 +29,18 @@ Global
 		{06CDBC01-D6CD-4A6D-8738-1C18356D0D96}.Release|x64.Build.0 = Release|Any CPU
 		{06CDBC01-D6CD-4A6D-8738-1C18356D0D96}.Release|x86.ActiveCfg = Release|Any CPU
 		{06CDBC01-D6CD-4A6D-8738-1C18356D0D96}.Release|x86.Build.0 = Release|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Debug|x64.Build.0 = Debug|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Debug|x86.Build.0 = Debug|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Release|Any CPU.Build.0 = Release|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Release|x64.ActiveCfg = Release|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Release|x64.Build.0 = Release|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Release|x86.ActiveCfg = Release|Any CPU
+		{547D51C9-E3D0-41A1-94E7-888607B37949}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

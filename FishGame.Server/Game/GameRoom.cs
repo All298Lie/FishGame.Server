@@ -19,23 +19,33 @@ namespace FishGame.Game
 
     /// <summary>
     /// 개별 게임방의 라이프사이클 및 30fps 독립 틱 루프를 담당하는 클래스
+    /// (서버 권위 판정: 아이템 스폰/습득, 30% 겹침 포식, 리스폰 큐)
     /// </summary>
     public class GameRoom
     {
         public const int MAX_PLAYERS = 10;
         public const int TARGET_SCORE = 300;
         public const int TIME_LIMIT_SECONDS = 180; // 3분
-        private const int TICK_MS = 33; // 30fps
+        private const int TICK_MS = 33; // 30fps (약 33ms)
+
+        // 맵 및 아이템 설정
+        public const int MAX_ITEMS = 40;
+        public const float MAP_MIN_X = -9.0f;
+        public const float MAP_MAX_X = 9.0f;
+        public const float MAP_MIN_Y = -5.5f;
+        public const float MAP_MAX_Y = 5.5f;
 
         public int RoomId { get; }
         public RoomState State { get; private set; } = RoomState.Waiting;
 
         private readonly ConcurrentDictionary<int, ClientSession> _players = new();
+        private readonly ConcurrentDictionary<int, Item> _items = new();
         private readonly Random _rand = new();
 
         private CancellationTokenSource? _roomCts;
         private DateTime _gameStartTime;
         private long _currentTick = 0;
+        private int _nextItemId = 1;
 
         // 사망한 플레이어의 리스폰 예약 큐 (PlayerId, RespawnTick)
         private readonly List<(int PlayerId, long RespawnTick)> _respawnQueue = new();
@@ -71,10 +81,17 @@ namespace FishGame.Game
                 session.Score = 1;
                 session.Scale = 1.0f;
                 session.IsAlive = true;
-                session.X = (float)(_rand.NextDouble() * 16.0 - 8.0);
-                session.Y = (float)(_rand.NextDouble() * 10.0 - 5.0);
+                session.X = (float)(_rand.NextDouble() * (MAP_MAX_X - MAP_MIN_X) + MAP_MIN_X);
+                session.Y = (float)(_rand.NextDouble() * (MAP_MAX_Y - MAP_MIN_Y) + MAP_MIN_Y);
 
                 Console.WriteLine($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 입장 (현재 {_players.Count}/{MAX_PLAYERS}명)");
+
+                // 게임 진행 중 난입(Drop-in)한 경우 현재 활성 아이템 목록 동기화
+                if (State == RoomState.Playing)
+                {
+                    _ = SyncActiveItemsToPlayerAsync(session);
+                }
+
                 return true;
             }
 
@@ -113,6 +130,23 @@ namespace FishGame.Game
                 Score = p.Score,
                 Scale = p.Scale
             }).ToList();
+        }
+
+        /// <summary>난입자에게 현재 스폰된 활성 아이템 목록 전송</summary>
+        private async Task SyncActiveItemsToPlayerAsync(ClientSession session)
+        {
+            var activeItems = _items.Values.Where(i => i.IsActive).ToList();
+            foreach (var item in activeItems)
+            {
+                var setItemNoti = new TcpPacket.S2C_SetItemNoti
+                {
+                    ItemId = item.ItemId,
+                    X = item.X,
+                    Y = item.Y,
+                    ScoreValue = item.ScoreValue
+                };
+                await session.SendAsync(setItemNoti);
+            }
         }
 
         // ============================================================
@@ -158,10 +192,39 @@ namespace FishGame.Game
             _gameStartTime = DateTime.UtcNow;
             Console.WriteLine($"[GameRoom {RoomId}] 🏁 인게임 시작! (제한시간: {TIME_LIMIT_SECONDS}초)");
 
+            // 초기 먹이 아이템 일괄 스폰
+            SpawnInitialItems();
+
             _ = Task.Run(() => TickLoopAsync(_roomCts.Token), _roomCts.Token);
         }
 
-        /// <summary>룸 전용 30fps 틱 루프</summary>
+        /// <summary>맵 초기 아이템 일괄 생성 및 브로드캐스트</summary>
+        private void SpawnInitialItems()
+        {
+            _items.Clear();
+            for (int i = 0; i < MAX_ITEMS; i++)
+            {
+                float x = (float)(_rand.NextDouble() * (MAP_MAX_X - MAP_MIN_X) + MAP_MIN_X);
+                float y = (float)(_rand.NextDouble() * (MAP_MAX_Y - MAP_MIN_Y) + MAP_MIN_Y);
+                int itemId = _nextItemId++;
+
+                var item = new Item(itemId, x, y);
+                _items[itemId] = item;
+
+                var setItemNoti = new TcpPacket.S2C_SetItemNoti
+                {
+                    ItemId = item.ItemId,
+                    X = item.X,
+                    Y = item.Y,
+                    ScoreValue = item.ScoreValue
+                };
+                _ = BroadcastAsync(setItemNoti);
+            }
+
+            Console.WriteLine($"[GameRoom {RoomId}] 🍎 초기 먹이 아이템 {MAX_ITEMS}개 스폰 완료");
+        }
+
+        /// <summary>룸 전용 30fps 서버 권위 틱 루프</summary>
         private async Task TickLoopAsync(CancellationToken ct)
         {
             while (State == RoomState.Playing && !ct.IsCancellationRequested)
@@ -189,6 +252,15 @@ namespace FishGame.Game
 
                     // 3. 사망자 리스폰 처리 (5초 = 약 150틱)
                     ProcessRespawns();
+
+                    // 4. [서버 권위 판정] 먹이 아이템 습득 판정
+                    ProcessItemCollisions();
+
+                    // 5. [서버 권위 판정] 먹이 아이템 주기적 리스폰 (약 3초 뒤 새 좌표 생성)
+                    ProcessItemRespawns();
+
+                    // 6. [서버 권위 판정] 플레이어 간 30% 겹침 포식(PK) 판정
+                    ProcessPlayerEats();
                 }
                 catch (OperationCanceledException)
                 {
@@ -202,7 +274,149 @@ namespace FishGame.Game
         }
 
         // ============================================================
-        // 3. 리스폰 및 인게임 상태 제어
+        // 3. 서버 권위 판정 (아이템 습득, 아이템 리스폰, 플레이어 포식)
+        // ============================================================
+
+        /// <summary>
+        /// 서버 권위 아이템 습득 판정
+        /// 클라이언트가 보낸 위치를 기반으로 서버에서 충돌을 검증하고 GetItemNoti 브로드캐스트
+        /// </summary>
+        private void ProcessItemCollisions()
+        {
+            var alivePlayers = _players.Values.Where(p => p.IsAlive).ToList();
+            var activeItems = _items.Values.Where(i => i.IsActive).ToList();
+
+            foreach (var player in alivePlayers)
+            {
+                foreach (var item in activeItems)
+                {
+                    if (!item.IsActive) continue;
+
+                    if (PhysicsJudge.CheckItemCollision(player.X, player.Y, player.Scale, item.X, item.Y, item.Radius))
+                    {
+                        // 아이템 비활성화 및 3초(약 90틱) 뒤 리스폰 예약
+                        item.IsActive = false;
+                        item.RespawnTick = _currentTick + 90;
+
+                        // 플레이어 점수 및 크기 성장
+                        player.Score += item.ScoreValue;
+                        player.ItemsEaten++;
+                        player.MaxScore = Math.Max(player.MaxScore, player.Score);
+                        player.Scale = PhysicsJudge.CalculateScale(player.Score);
+
+                        var getItemNoti = new TcpPacket.S2C_GetItemNoti
+                        {
+                            ItemId = item.ItemId,
+                            PlayerId = player.PlayerId,
+                            CurrentScore = player.Score,
+                            Scale = player.Scale
+                        };
+
+                        _ = BroadcastAsync(getItemNoti);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 먹힌 아이템을 맵 내 새로운 랜덤 위치로 리스폰
+        /// </summary>
+        private void ProcessItemRespawns()
+        {
+            foreach (var item in _items.Values)
+            {
+                if (!item.IsActive && _currentTick >= item.RespawnTick)
+                {
+                    item.X = (float)(_rand.NextDouble() * (MAP_MAX_X - MAP_MIN_X) + MAP_MIN_X);
+                    item.Y = (float)(_rand.NextDouble() * (MAP_MAX_Y - MAP_MIN_Y) + MAP_MIN_Y);
+                    item.IsActive = true;
+
+                    var setItemNoti = new TcpPacket.S2C_SetItemNoti
+                    {
+                        ItemId = item.ItemId,
+                        X = item.X,
+                        Y = item.Y,
+                        ScoreValue = item.ScoreValue
+                    };
+
+                    _ = BroadcastAsync(setItemNoti);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 서버 권위 플레이어 간 포식(PK) 판정
+        /// 점수가 더 높은 플레이어가 낮은 플레이어의 면적을 30% 이상 덮쳤을 때 포식 성립
+        /// </summary>
+        private void ProcessPlayerEats()
+        {
+            var alivePlayers = _players.Values.Where(p => p.IsAlive).ToList();
+            int count = alivePlayers.Count;
+            if (count < 2) return;
+
+            for (int i = 0; i < count; i++)
+            {
+                var p1 = alivePlayers[i];
+                if (!p1.IsAlive) continue;
+
+                for (int j = 0; j < count; j++)
+                {
+                    if (i == j) continue;
+                    var p2 = alivePlayers[j];
+                    if (!p2.IsAlive) continue;
+
+                    // p1이 p2를 포식 가능한지 검사 (p1.Score > p2.Score 및 30% 이상 겹침)
+                    if (PhysicsJudge.CanEatPlayer(p1, p2, out float overlapRatio))
+                    {
+                        int gainedScore = p2.Score;
+
+                        // 피식자(p2) 사망 및 초기화
+                        p2.Deaths++;
+                        RegisterDeath(p2.PlayerId);
+
+                        // 포식자(p1) 점수 흡수 및 크기 확장
+                        p1.Score += gainedScore;
+                        p1.Kills++;
+                        p1.MaxScore = Math.Max(p1.MaxScore, p1.Score);
+                        p1.Scale = PhysicsJudge.CalculateScale(p1.Score);
+
+                        Console.WriteLine($"[GameRoom {RoomId}] 🐟 포식 발생! {p1.Nickname}(+{gainedScore}점) -> {p2.Nickname} (피식자 겹침비율: {overlapRatio * 100:F0}%)");
+
+                        // 1. 킬 이벤트 통지
+                        var killNoti = new TcpPacket.S2C_KillPlayerNoti
+                        {
+                            MurdererId = p1.PlayerId,
+                            DeadPlayerId = p2.PlayerId,
+                            GainedScore = gainedScore
+                        };
+                        _ = BroadcastAsync(killNoti);
+
+                        // 2. 포식자 점수/크기 갱신 통지
+                        var predatorScoreNoti = new TcpPacket.S2C_ScoreUpdateNoti
+                        {
+                            PlayerId = p1.PlayerId,
+                            Score = p1.Score,
+                            Scale = p1.Scale
+                        };
+                        _ = BroadcastAsync(predatorScoreNoti);
+
+                        // 3. 피식자 점수(1점)/크기(1.0) 초기화 통지
+                        var preyScoreNoti = new TcpPacket.S2C_ScoreUpdateNoti
+                        {
+                            PlayerId = p2.PlayerId,
+                            Score = p2.Score,
+                            Scale = p2.Scale
+                        };
+                        _ = BroadcastAsync(preyScoreNoti);
+
+                        break; // 한 틱에 여러 물고기를 동시 포식하는 현상 방지
+                    }
+                }
+            }
+        }
+
+        // ============================================================
+        // 4. 리스폰 및 인게임 상태 제어
         // ============================================================
 
         public void RegisterDeath(int deadPlayerId)
@@ -236,8 +450,8 @@ namespace FishGame.Game
                         if (_players.TryGetValue(item.PlayerId, out var player))
                         {
                             player.IsAlive = true;
-                            player.X = (float)(_rand.NextDouble() * 16.0 - 8.0);
-                            player.Y = (float)(_rand.NextDouble() * 10.0 - 5.0);
+                            player.X = (float)(_rand.NextDouble() * (MAP_MAX_X - MAP_MIN_X) + MAP_MIN_X);
+                            player.Y = (float)(_rand.NextDouble() * (MAP_MAX_Y - MAP_MIN_Y) + MAP_MIN_Y);
 
                             var respawnNoti = new TcpPacket.S2C_RespawnPlayerNoti
                             {
@@ -255,7 +469,7 @@ namespace FishGame.Game
         }
 
         // ============================================================
-        // 4. 게임 종료 및 순위 처리
+        // 5. 게임 종료 및 순위 처리
         // ============================================================
 
         public async Task EndGameAsync(string reason, ClientSession? winner = null)
@@ -290,6 +504,8 @@ namespace FishGame.Game
 
             await BroadcastAsync(endNoti);
 
+            _items.Clear();
+
             // TODO: Storage 계층(MySQL match_records, Mongo game_logs, Redis ZSET) 저장 트리거
         }
 
@@ -297,10 +513,11 @@ namespace FishGame.Game
         {
             State = RoomState.Finished;
             _roomCts?.Cancel();
+            _items.Clear();
         }
 
         // ============================================================
-        // 5. 룸 내 브로드캐스트 유틸
+        // 6. 룸 내 브로드캐스트 유틸
         // ============================================================
 
         public async Task BroadcastAsync(object packet)

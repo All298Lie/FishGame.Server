@@ -28,6 +28,12 @@ namespace FishGame.Network
         public float Scale { get; set; } = 1.0f;
         public bool IsAlive { get; set; } = true;
 
+        // 인게임 통계 (매치 기록용)
+        public int Kills { get; set; }
+        public int Deaths { get; set; }
+        public int ItemsEaten { get; set; }
+        public int MaxScore { get; set; } = 1;
+
         // UDP 위치 동기화 관련
         public EndPoint? UdpEndPoint { get; set; }
         public int LastSeq { get; set; }

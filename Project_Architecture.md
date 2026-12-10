@@ -58,22 +58,19 @@ FishGame.Server/
 │   ├── dbsettings.sample.json    # [설정 샘플] localhost DB 설정 템플릿
 │   ├── dbsettings.json           # [로컬 설정] 실제 실행용 DB 접속 정보 (Git Ignore 대상)
 │   │
-│   ├── Protocol/                 # (구현 예정) 패킷 및 네트워크 데이터 구조
-│   │   ├── PacketId.cs           # TCP 패킷 ID 상수/열거형 정의
+│   ├── Protocol/                 # [구현 완료] 패킷 및 네트워크 데이터 구조
 │   │   ├── Packets.cs            # C2S, S2C TCP 직렬화 데이터 모델
-│   │   ├── UdpProtocol.cs        # UDP MOVE / STATE 문자열 포맷 상수
 │   │   └── PacketHelper.cs       # 2바이트 길이 머리말 인코딩/디코딩 헬퍼
 │   │
-│   ├── Network/                  # (구현 예정) 네트워크 전송 계층
+│   ├── Network/                  # [구현 완료] 네트워크 전송 계층
 │   │   ├── TcpServer.cs          # TCP 소켓 Listen & Accept 루프
 │   │   ├── ClientSession.cs      # 클라이언트별 비동기 TCP 수발신 버퍼 처리
 │   │   └── UdpServer.cs          # UDP 소켓 수신 및 30fps 브로드캐스트 루프
 │   │
-│   ├── Game/                     # (구현 예정) 게임 도메인 및 틱 루프 로직
+│   ├── Game/                     # [구현 완료] 게임 도메인 및 틱 루프 로직
 │   │   ├── SessionManager.cs     # 접속자 목록 및 세션 매핑
 │   │   ├── RoomManager.cs        # 방 생성, 매칭 큐, 난입 관리
 │   │   ├── GameRoom.cs           # 틱 루프(33ms), 상태 관리, 게임 타이머(3분)
-│   │   ├── Player.cs             # 좌표, 속도, 점수, 크기(Scale), 사망 여부
 │   │   ├── Item.cs               # 먹이 아이템 좌표, 점수 가치, 스폰/소멸 상태
 │   │   └── PhysicsJudge.cs       # [서버 권위] 아이템 반경 체크, 30% 겹침 포식 판정
 │   │
@@ -81,6 +78,9 @@ FishGame.Server/
 │       ├── MySqlManager.cs       # 회원가입, 로그인 검증, 비동기 전적 저장 큐
 │       ├── RedisManager.cs       # 실시간 랭킹 순위표 (Sorted Set: ZADD, ZREVRANGE)
 │       └── MongoManager.cs       # 경기별 전체 플레이 이벤트 BSON 로그 저장
+│
+├── FishGame.Tests/               # [테스트 프로젝트] 서버 권위 판정 단위 테스트 (xUnit 6종)
+│   └── PhysicsJudgeTests.cs      # 스케일 계산, 아이템 충돌, 30% 겹침 포식 단위 검증
 │
 └── FishGame.Client/              # [클라이언트] Unity 6 (6000.3.11f1) 프로젝트
     ├── Assets/
