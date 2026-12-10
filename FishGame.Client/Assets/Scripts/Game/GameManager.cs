@@ -249,13 +249,17 @@ namespace FishGame.Game
                 {
                     if (!fish.IsLocalPlayer)
                     {
-                        fish.SetTargetState(s.X, s.Y, s.Score, s.Scale);
+                        fish.SetTargetState(s.X, s.Y, s.Score, s.Scale, s.Angle);
                     }
                 }
                 else
                 {
                     // 진행 중 난입 또는 미스폰 플레이어 자동 생성
                     SpawnFish(s.PlayerId, s.Nickname, s.X, s.Y, s.Score, s.Scale);
+                    if (_fishes.TryGetValue(s.PlayerId, out var newFish) && !newFish.IsLocalPlayer)
+                    {
+                        newFish.SetTargetState(s.X, s.Y, s.Score, s.Scale, s.Angle);
+                    }
                 }
             }
         }
@@ -325,14 +329,24 @@ namespace FishGame.Game
 
         #region 인게임 OnGUI 디버그/테스트 UI
 
+        private const float BASE_WIDTH = 1280f;
+        private const float BASE_HEIGHT = 720f;
+
         private void OnGUI()
         {
+            // [해상도 반응형 스케일링] 1280x720 기준 매트릭스 변환 적용
+            float scaleX = Screen.width / BASE_WIDTH;
+            float scaleY = Screen.height / BASE_HEIGHT;
+            Matrix4x4 prevMatrix = GUI.matrix;
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scaleX, scaleY, 1.0f));
+
             GUI.skin.label.fontSize = 15;
             GUI.skin.button.fontSize = 14;
             GUI.skin.textField.fontSize = 14;
 
-            // 1. 좌상단: 내 상태 정보
-            GUILayout.BeginArea(new Rect(15, 15, 320, 220), GUI.skin.box);
+            // 1. 좌상단: 내 상태 정보 / 로그인 박스 (회원가입 시 높이 330px 확장)
+            float boxHeight = !NetworkManager.Instance.IsLoggedIn ? (_showRegister ? 340f : 250f) : 230f;
+            GUILayout.BeginArea(new Rect(20, 20, 350, boxHeight), GUI.skin.box);
             GUILayout.Label("🐟 FishGame Client (Unity 6)", EditorStylesBold());
 
             if (!NetworkManager.Instance.IsLoggedIn)
@@ -351,7 +365,7 @@ namespace FishGame.Game
                 GUIStyle centerStyle = new GUIStyle(GUI.skin.label)
                 {
                     alignment = TextAnchor.UpperCenter,
-                    fontSize = 22,
+                    fontSize = 24,
                     fontStyle = FontStyle.Bold
                 };
                 centerStyle.normal.textColor = Color.yellow;
@@ -360,13 +374,13 @@ namespace FishGame.Game
                 int sec = (int)(RemainTime % 60);
                 string timeStr = $"남은 시간: {min:D2}:{sec:D2}";
 
-                GUI.Label(new Rect(Screen.width * 0.5f - 150, 15, 300, 40), timeStr, centerStyle);
+                GUI.Label(new Rect(BASE_WIDTH * 0.5f - 150, 20, 300, 40), timeStr, centerStyle);
             }
 
             // 3. 우상단: 킬 로그 알림
             if (_killLogs.Count > 0)
             {
-                GUILayout.BeginArea(new Rect(Screen.width - 320, 15, 305, 160));
+                GUILayout.BeginArea(new Rect(BASE_WIDTH - 340, 20, 320, 180));
                 foreach (var log in _killLogs)
                 {
                     GUI.color = new Color(1f, 0.9f, 0.3f, 0.9f);
@@ -381,48 +395,52 @@ namespace FishGame.Game
             {
                 DrawGameEndOverlay();
             }
+
+            GUI.matrix = prevMatrix;
         }
 
         private void DrawLoginBox()
         {
             GUILayout.Label("서버 IP: " + NetworkManager.Instance.ServerIp);
 
-            _showRegister = GUILayout.Toggle(_showRegister, "회원가입 모드");
+            _showRegister = GUILayout.Toggle(_showRegister, "회원가입 모드 전환");
+
+            var noWrapLabel = new GUIStyle(GUI.skin.label) { wordWrap = false };
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("ID:", GUILayout.Width(45));
+            GUILayout.Label("ID:", noWrapLabel, GUILayout.Width(65));
             _inputUsername = GUILayout.TextField(_inputUsername);
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("PW:", GUILayout.Width(45));
+            GUILayout.Label("PW:", noWrapLabel, GUILayout.Width(65));
             _inputPassword = GUILayout.PasswordField(_inputPassword, '*');
             GUILayout.EndHorizontal();
 
             if (_showRegister)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("닉네임:", GUILayout.Width(45));
+                GUILayout.Label("닉네임:", noWrapLabel, GUILayout.Width(65));
                 _inputNickname = GUILayout.TextField(_inputNickname);
                 GUILayout.EndHorizontal();
 
-                if (GUILayout.Button("회원가입 요청"))
+                if (GUILayout.Button("회원가입 요청", GUILayout.Height(30)))
                 {
                     _ = NetworkManager.Instance.RegisterAsync(_inputUsername, _inputPassword, _inputNickname);
                 }
             }
             else
             {
-                if (GUILayout.Button("로그인 (TCP 연결)"))
+                if (GUILayout.Button("로그인 (TCP 연결)", GUILayout.Height(30)))
                 {
                     _ = NetworkManager.Instance.LoginAsync(_inputUsername, _inputPassword);
                 }
             }
 
             GUILayout.Space(5);
-            GUI.color = Color.yellow;
-            GUILayout.Label(StatusMessage);
-            GUI.color = Color.white;
+            var statusStyle = new GUIStyle(GUI.skin.label) { wordWrap = true };
+            statusStyle.normal.textColor = Color.yellow;
+            GUILayout.Label(StatusMessage, statusStyle);
         }
 
         private void DrawInGameStatusBox()
@@ -440,28 +458,28 @@ namespace FishGame.Game
 
             if (CurrentPhase == GamePhase.Lobby)
             {
-                if (GUILayout.Button("🎮 2인 매칭 시작 (RequestMatch)"))
+                if (GUILayout.Button("🎮 2인 매칭 시작 (RequestMatch)", GUILayout.Height(32)))
                 {
                     _ = net.RequestMatchMakingAsync();
                     StatusMessage = "매칭 대기열에 등록되었습니다...";
                 }
             }
 
-            GUI.color = Color.green;
-            GUILayout.Label(StatusMessage);
-            GUI.color = Color.white;
+            var statusStyle = new GUIStyle(GUI.skin.label) { wordWrap = true };
+            statusStyle.normal.textColor = Color.green;
+            GUILayout.Label(StatusMessage, statusStyle);
         }
 
         private void DrawGameEndOverlay()
         {
-            float w = 420;
-            float h = 340;
-            Rect centerRect = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+            float w = 460;
+            float h = 360;
+            Rect centerRect = new Rect((BASE_WIDTH - w) * 0.5f, (BASE_HEIGHT - h) * 0.5f, w, h);
 
             GUI.Box(centerRect, "🏆 게임 결과 (GAME OVER)");
 
             GUILayout.BeginArea(new Rect(centerRect.x + 20, centerRect.y + 40, w - 40, h - 50));
-            GUIStyle winStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
+            GUIStyle winStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold };
             winStyle.normal.textColor = Color.yellow;
             GUILayout.Label($"승자: {_gameEndResult.WinnerNickname} ({_gameEndResult.FinalScore}점)", winStyle);
 
@@ -471,7 +489,7 @@ namespace FishGame.Game
             int rank = 1;
             foreach (var r in _gameEndResult.FinalRankings)
             {
-                GUILayout.Label($"{rank}위. {r.Nickname} - {r.Score}점 (크기: {r.Scale:F2})");
+                GUILayout.Label($"{rank}위. {r.Nickname} - {r.Score}점 (크기: {r.Scale:F2}배)");
                 rank++;
             }
 

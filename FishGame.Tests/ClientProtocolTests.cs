@@ -13,16 +13,18 @@ namespace FishGame.Tests
             int seq = 42;
             float x = 3.14f;
             float y = -2.71f;
+            float angle = 135.5f;
 
-            string formatted = UdpPacket.FormatMove(playerId, seq, x, y);
+            string formatted = UdpPacket.FormatMove(playerId, seq, x, y, angle);
 
-            bool success = UdpPacket.TryParseMove(formatted, out int outPlayerId, out int outSeq, out float outX, out float outY);
+            bool success = UdpPacket.TryParseMove(formatted, out int outPlayerId, out int outSeq, out float outX, out float outY, out float outAngle);
 
             Assert.True(success);
             Assert.Equal(playerId, outPlayerId);
             Assert.Equal(seq, outSeq);
             Assert.Equal(x, outX, 2);
             Assert.Equal(y, outY, 2);
+            Assert.Equal(angle, outAngle, 1);
         }
 
         [Fact]
@@ -37,7 +39,8 @@ namespace FishGame.Tests
                     X = 1.25f,
                     Y = -4.50f,
                     Score = 77,
-                    Scale = 1.76f
+                    Scale = 1.76f,
+                    Angle = 45.0f
                 },
                 new UdpPacket.PlayerState
                 {
@@ -46,7 +49,8 @@ namespace FishGame.Tests
                     X = 0.00f,
                     Y = 5.12f,
                     Score = 1,
-                    Scale = 1.00f
+                    Scale = 1.00f,
+                    Angle = -90.0f
                 }
             };
 
@@ -64,6 +68,7 @@ namespace FishGame.Tests
             Assert.Equal(-4.50f, parsedList[0].Y, 2);
             Assert.Equal(77, parsedList[0].Score);
             Assert.Equal(1.76f, parsedList[0].Scale, 2);
+            Assert.Equal(45.0f, parsedList[0].Angle, 1);
 
             Assert.Equal(2, parsedList[1].PlayerId);
             Assert.Equal("FishTwo", parsedList[1].Nickname);
@@ -71,6 +76,7 @@ namespace FishGame.Tests
             Assert.Equal(5.12f, parsedList[1].Y, 2);
             Assert.Equal(1, parsedList[1].Score);
             Assert.Equal(1.00f, parsedList[1].Scale, 2);
+            Assert.Equal(-90.0f, parsedList[1].Angle, 1);
         }
 
         [Fact]

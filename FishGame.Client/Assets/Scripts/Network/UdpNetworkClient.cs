@@ -73,16 +73,16 @@ namespace FishGame.Network
         }
 
         /// <summary>
-        /// 서버로 이동 좌표 패킷 전송 (MOVE|PlayerId|seq|X|Y)
+        /// 서버로 이동 좌표 및 각도 패킷 전송 (MOVE|PlayerId|seq|X|Y|Angle)
         /// </summary>
-        public void SendMove(float x, float y)
+        public void SendMove(float x, float y, float angle = 0f)
         {
             if (!_isRunning || _socket == null || _serverEndPoint == null) return;
 
             try
             {
                 _seq++;
-                string msg = UdpPacket.FormatMove(_playerId, _seq, x, y);
+                string msg = UdpPacket.FormatMove(_playerId, _seq, x, y, angle);
                 byte[] data = Encoding.UTF8.GetBytes(msg);
                 _socket.SendTo(data, _serverEndPoint);
             }

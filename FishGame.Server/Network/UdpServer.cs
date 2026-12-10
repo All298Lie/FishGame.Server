@@ -77,11 +77,11 @@ namespace FishGame.Network
 
         /// <summary>
         /// 수신된 MOVE 패킷 처리
-        /// 포맷: MOVE|플레이어ID|시퀀스(seq)|X|Y
+        /// 포맷: MOVE|플레이어ID|시퀀스(seq)|X|Y|Angle
         /// </summary>
         private void HandlePacket(string msg, EndPoint from)
         {
-            if (!UdpPacket.TryParseMove(msg, out int playerId, out int seq, out float x, out float y))
+            if (!UdpPacket.TryParseMove(msg, out int playerId, out int seq, out float x, out float y, out float angle))
             {
                 return;
             }
@@ -103,10 +103,11 @@ namespace FishGame.Network
                 return;
             }
 
-            // 최신 좌표 갱신
+            // 최신 좌표 및 회전각 갱신
             session.LastSeq = seq;
             session.X = x;
             session.Y = y;
+            session.Angle = angle;
         }
 
         // ============================================================
@@ -149,7 +150,8 @@ namespace FishGame.Network
                                 X = p.X,
                                 Y = p.Y,
                                 Score = p.Score,
-                                Scale = p.Scale
+                                Scale = p.Scale,
+                                Angle = p.Angle
                             });
                         }
 

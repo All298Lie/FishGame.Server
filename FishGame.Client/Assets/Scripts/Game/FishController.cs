@@ -24,6 +24,8 @@ namespace FishGame.Game
         [Header("이동 및 보간")]
         public float MoveSpeed = 5.0f;
         private Vector3 _targetPosition;
+        private float _currentAngle = 0f;
+        private float _targetAngle = 0f;
         private float _sendTimer = 0f;
         private const float SEND_INTERVAL = 0.033f; // 30fps 주기 전송 (약 33ms)
 
@@ -132,27 +134,14 @@ namespace FishGame.Game
             float h = 0f;
             float v = 0f;
 
-            // 1. New Input System 지원 (Unity 6 기본 활성)
-            if (Keyboard.current != null)
+            // Unity 6 New Input System 전용 조작
+            var kb = Keyboard.current;
+            if (kb != null)
             {
-                var kb = Keyboard.current;
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) h -= 1f;
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) h += 1f;
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) v += 1f;
                 if (kb.sKey.isPressed || kb.downArrowKey.isPressed) v -= 1f;
-            }
-
-            // 2. Legacy Input Manager 폴백 (Both 모드)
-            if (h == 0f && v == 0f)
-            {
-                try
-                {
-                    if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) h -= 1f;
-                    if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) h += 1f;
-                    if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) v += 1f;
-                    if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) v -= 1f;
-                }
-                catch { }
             }
 
             Vector3 moveDir = new Vector3(h, v, 0f).normalized;
@@ -168,40 +157,37 @@ namespace FishGame.Game
                 newPos.y = Mathf.Clamp(newPos.y, GameConfig.MAP_MIN_Y, GameConfig.MAP_MAX_Y);
                 transform.position = newPos;
 
-                // 유영 진행 방향으로 물고기 회전
-                float targetAngle = Mathf.Atan2(moveDir.y, moveDir.x) * Mathf.Rad2Deg;
-                _visualRoot.rotation = Quaternion.Lerp(_visualRoot.rotation, Quaternion.Euler(0, 0, targetAngle), Time.deltaTime * 12f);
+                // 유영 진행 방향으로 물고기 머리 회전
+                _currentAngle = Mathf.Atan2(moveDir.y, moveDir.x) * Mathf.Rad2Deg;
+                _visualRoot.rotation = Quaternion.Lerp(_visualRoot.rotation, Quaternion.Euler(0, 0, _currentAngle), Time.deltaTime * 15f);
             }
 
-            // 초당 30회(33ms) 주기로 서버에 UDP MOVE 패킷 발송
+            // 초당 30회(33ms) 주기로 서버에 UDP MOVE 패킷(위치 + 각도) 발송
             _sendTimer += Time.deltaTime;
             if (_sendTimer >= SEND_INTERVAL)
             {
                 _sendTimer = 0f;
-                NetworkManager.Instance.SendMove(transform.position.x, transform.position.y);
+                NetworkManager.Instance.SendMove(transform.position.x, transform.position.y, _currentAngle);
             }
         }
 
         private void HandleRemoteInterpolation()
         {
-            // 목표 위치로 부드러운 위치 보간 (Interpolation)
-            Vector3 prevPos = transform.position;
+            // 1. 목표 위치로 부드러운 위치 보간 (Interpolation)
             transform.position = Vector3.Lerp(
                 transform.position, _targetPosition, Time.deltaTime * GameConfig.POSITION_LERP_SPEED);
 
-            Vector3 delta = transform.position - prevPos;
-            if (delta.sqrMagnitude > 0.0001f)
-            {
-                float targetAngle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
-                _visualRoot.rotation = Quaternion.Lerp(_visualRoot.rotation, Quaternion.Euler(0, 0, targetAngle), Time.deltaTime * 10f);
-            }
+            // 2. 서버에서 전송받은 회전 각도로 부드럽게 회전 보간 (바라보는 방향 100% 일치)
+            _visualRoot.rotation = Quaternion.Lerp(
+                _visualRoot.rotation, Quaternion.Euler(0, 0, _targetAngle), Time.deltaTime * 15f);
         }
 
-        public void SetTargetState(float targetX, float targetY, int score, float scale)
+        public void SetTargetState(float targetX, float targetY, int score, float scale, float targetAngle = 0f)
         {
             _targetPosition = new Vector3(targetX, targetY, 0f);
             Score = score;
             TargetScale = scale;
+            _targetAngle = targetAngle;
         }
 
         public void UpdateLabel()

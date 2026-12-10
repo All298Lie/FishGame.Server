@@ -25,6 +25,7 @@ namespace FishGame.Network
         // 인게임 실시간 상태
         public float X { get; set; }
         public float Y { get; set; }
+        public float Angle { get; set; } = 0f;
         public int Score { get; set; } = 1;
         public float Scale { get; set; } = 1.0f;
         public bool IsAlive { get; set; } = true;

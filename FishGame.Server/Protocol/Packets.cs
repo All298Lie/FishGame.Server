@@ -272,23 +272,25 @@ namespace FishGame.Protocol
             public float Y { get; set; }
             public int Score { get; set; }
             public float Scale { get; set; } = 1.0f;
+            public float Angle { get; set; } = 0.0f; // 바라보는 회전 각도 (도, Degree)
         }
 
         #region Client -> Server 포맷터 및 파서
 
-        /// <summary>클라이언트: MOVE|PlayerId|seq|X|Y 형식의 문자열 생성</summary>
-        public static string FormatMove(int playerId, int seq, float x, float y)
+        /// <summary>클라이언트: MOVE|PlayerId|seq|X|Y|Angle 형식의 문자열 생성</summary>
+        public static string FormatMove(int playerId, int seq, float x, float y, float angle = 0f)
         {
-            return $"{MOVE}|{playerId}|{seq}|{x.ToString("F2", CultureInfo.InvariantCulture)}|{y.ToString("F2", CultureInfo.InvariantCulture)}";
+            return $"{MOVE}|{playerId}|{seq}|{x.ToString("F2", CultureInfo.InvariantCulture)}|{y.ToString("F2", CultureInfo.InvariantCulture)}|{angle.ToString("F1", CultureInfo.InvariantCulture)}";
         }
 
-        /// <summary>서버: MOVE|PlayerId|seq|X|Y 문자열 파싱</summary>
-        public static bool TryParseMove(string msg, out int playerId, out int seq, out float x, out float y)
+        /// <summary>서버: MOVE|PlayerId|seq|X|Y|Angle 문자열 파싱</summary>
+        public static bool TryParseMove(string msg, out int playerId, out int seq, out float x, out float y, out float angle)
         {
             playerId = 0;
             seq = 0;
             x = 0;
             y = 0;
+            angle = 0;
 
             if (string.IsNullOrEmpty(msg)) return false;
 
@@ -301,6 +303,11 @@ namespace FishGame.Protocol
             if (!float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out x)) return false;
             if (!float.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out y)) return false;
 
+            if (parts.Length >= 6)
+            {
+                float.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out angle);
+            }
+
             return true;
         }
 
@@ -308,13 +315,13 @@ namespace FishGame.Protocol
 
         #region Server -> Client 포맷터 및 파서
 
-        /// <summary>서버: STATE|ID,닉네임,X,Y,점수,크기|... 형식으로 30fps 브로드캐스트 문자열 생성</summary>
+        /// <summary>서버: STATE|ID,닉네임,X,Y,점수,크기,각도|... 형식으로 30fps 브로드캐스트 문자열 생성</summary>
         public static string FormatState(IEnumerable<PlayerState> states)
         {
             StringBuilder sb = new StringBuilder(STATE);
             foreach (var s in states)
             {
-                sb.Append($"|{s.PlayerId},{s.Nickname},{s.X.ToString("F2", CultureInfo.InvariantCulture)},{s.Y.ToString("F2", CultureInfo.InvariantCulture)},{s.Score},{s.Scale.ToString("F2", CultureInfo.InvariantCulture)}");
+                sb.Append($"|{s.PlayerId},{s.Nickname},{s.X.ToString("F2", CultureInfo.InvariantCulture)},{s.Y.ToString("F2", CultureInfo.InvariantCulture)},{s.Score},{s.Scale.ToString("F2", CultureInfo.InvariantCulture)},{s.Angle.ToString("F1", CultureInfo.InvariantCulture)}");
             }
             return sb.ToString();
         }
@@ -341,6 +348,12 @@ namespace FishGame.Protocol
                     int.TryParse(fields[4], out int score) &&
                     float.TryParse(fields[5], NumberStyles.Float, CultureInfo.InvariantCulture, out float scale))
                 {
+                    float angle = 0f;
+                    if (fields.Length >= 7)
+                    {
+                        float.TryParse(fields[6], NumberStyles.Float, CultureInfo.InvariantCulture, out angle);
+                    }
+
                     result.Add(new PlayerState
                     {
                         PlayerId = id,
@@ -348,7 +361,8 @@ namespace FishGame.Protocol
                         X = x,
                         Y = y,
                         Score = score,
-                        Scale = scale
+                        Scale = scale,
+                        Angle = angle
                     });
                 }
             }

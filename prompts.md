@@ -91,3 +91,14 @@
   1. `SessionManager.cs`에 `FindByDbUserId`를 신설하고 `ClientSession.cs`의 `HandleLoginAsync`에서 동일 DB 계정(DbUserId) 또는 동일 닉네임으로 접속 중인 세션을 검색하여 즉시 거부(`Success = false`)하도록 중복 로그인 방어를 구현함.
   2. `RoomManager.cs`의 `EnqueueMatchingAsync`에 동일 닉네임/세션 중복 대기열 진입 차단 로직을 추가함.
   3. Unity 6 프로젝트의 `ProjectSettings.asset`에서 `activeInputHandler`가 `1`(New Input System 전용)로 설정되어 있어 레거시 `Input.GetKey` 호출 시 `InvalidOperationException`이 발생하던 문제를 파악함. `activeInputHandler`를 `2`(Both)로 변경하고, `FishController.cs`에 `UnityEngine.InputSystem.Keyboard.current` 기반 최신 입력 및 레거시 폴백을 병행하는 하이브리드 입력 체계를 구축하여 WASD 조작 먹통 문제를 완전 해결함.
+
+### [UI/UX 개선 및 네트워크 고도화] 해상도 스케일링, 레이아웃 보정, 회전각(Angle) 동기화 및 New Input 전용 전환
+- **일시:** 2026-12-10
+- **프롬프트:** "플레이 테스트 해봤어. 또 피드백할걸 가져왔어. 1. UI부분이 어느 해상도든 똑같은 크기인것 2. 로그인했을때에는 로그인 관련 메세지가 뜨는 반면, 회원가입할 때는 회원가입관련 메세지가 가려져서 안보이는 문제 3. 닉네임 입력 부분 textfield 길이가 길어서 닉네임: 이라고 적힌 텍스트 부분이 닉네임\n: 처럼 2줄로 보이는 문제 4. 캐릭터가 타원형이라서 움직이는 방향에 따라 보이는 각도가 다른데 인게임에서는 동일하게 보이지 않는 문제(패킷에 바라보는 방향도 추가해야될것같음) 대충 이정도가 있는거같고, 추가로 만약에 조작 관련 시스템을 2종류 다 가능하게 해놨다면 유니티6 신규 인풋시스템으로만 작동하도록 수정해줘."
+- **결과를 어떻게 썼나:** 고쳐서
+- **내가 고친 부분:**
+  1. `GameManager.cs`의 `OnGUI()`에 1280x720 가상 해상도 기준 `GUI.matrix` 변환 행렬을 적용하여 어떤 해상도(FHD, QHD, 4K 등)에서도 UI 크기와 비율이 일정하게 유지되도록 해상도 반응형 스케일링을 구현함.
+  2. 회원가입 모드 전환 시 좌상단 입력창 높이를 250px에서 340px로 동적 확장하고 `StatusMessage`에 줄바꿈 스타일을 부여하여 메시지가 가려지는 문제를 해결함.
+  3. 라벨 너비를 65px로 확장하고 `wordWrap = false`를 적용하여 '닉네임:' 라벨이 2줄로 줄바꿈되는 현상을 해결함.
+  4. UDP `MOVE` 및 `STATE` 패킷에 회전각(`Angle`) 필드를 추가(`Packets.cs`, `UdpServer.cs`, `UdpNetworkClient.cs`)하여 로컬 물고기가 바라보는 각도를 30fps로 동기화하고, 원격 물고기(`FishController.cs`)가 멈춰 있을 때도 상대방 화면에 동일한 방향을 바라보도록 `_targetAngle` 회전 보간을 완성함.
+  5. `ProjectSettings.asset`을 `activeInputHandler: 1`로 재지정하고, `FishController.cs`에서 레거시 폴백을 제거하여 Unity 6 New Input System(`Keyboard.current`) 전용으로 깔끔하게 조작 시스템을 단일화함.

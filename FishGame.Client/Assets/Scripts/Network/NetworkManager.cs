@@ -165,10 +165,10 @@ namespace FishGame.Network
             await Tcp.SendAsync(req);
         }
 
-        public void SendMove(float x, float y)
+        public void SendMove(float x, float y, float angle = 0f)
         {
             if (!Udp.IsRunning || MyPlayerId <= 0) return;
-            Udp.SendMove(x, y);
+            Udp.SendMove(x, y, angle);
         }
 
         #endregion
