@@ -133,3 +133,13 @@
   3. **전적 레이아웃 보정:** 팝업 너비(660px) 및 일시(125), 결과(105), 순위(45), 점수(55), K/D(55), 먹이(45) 컬럼 너비를 재배치하고 `wordWrap = false`를 적용하여 2줄 줄바꿈 현상을 해결함.
   4. **먹이 스폰 밸런싱:** `GameRoom.cs`의 초기 먹이 스폰 개수를 40개에서 15개로, 최대 유지 개수를 20개로 축소하여 좁은 맵 내 쾌적한 이동 및 플레이 환경을 조성함.
   5. **sql.md vs 구현 스키마 비교 분석:** 7주차 기획안(`sql.md`)과 현재 구현체(`sql/schema.sql`, Redis ZSET, MongoDB `match_logs`)의 구조적 차이점과 발전 내용을 분석하여 보고함.
+
+### [서버 로깅 시스템 구축] 밀리초 정밀도 타임스탬프 기반 비동기 파일/콘솔 로거(Logger.cs) 구현
+- **일시:** 2026-12-11
+- **프롬프트:** "서버 에러같이 로그를 보고 해결해야되는 경우는 남기는게 좋을거같은데 원래라면 .txt 파일같이 남기는데 그럼 DB말고 텍스트 파일로 남긴다면 괜찮을까? 그럼 그렇게 진행해줘. 대신 로그가 발생한 시간도 함께 기록되게 해줘야돼."
+- **결과를 어떻게 썼나:** 고쳐서
+- **내가 고친 부분:**
+  1. **고성능 논블로킹 로거 설계 및 구현 (`FishGame.Server/Logging/Logger.cs`):** 30fps 틱 루프와 비동기 소켓 I/O에 디스크 쓰기 병목이 없도록 `System.Threading.Channels` 기반의 비동기 큐와 백그라운드 단일 워커를 도입함. 밀리초 정밀도 타임스탬프(`yyyy-MM-dd HH:mm:ss.fff`)와 로그 레벨(`DEBUG`, `INFO`, `WARN`, `ERROR`), 예외 스택트레이스 분리 출력을 지원하며, 일별 파일 자동 롤링(`logs/server_yyyy-MM-dd.log`) 및 결정론적 `FlushAsync`, `ShutdownAsync`를 완성함.
+  2. **서버 전역 로깅 체계 단일화:** `Program.cs`, `SaveQueue.cs`, `TcpServer.cs`, `UdpServer.cs`, `ClientSession.cs`, `GameRoom.cs`, `RoomManager.cs`, `SessionManager.cs`, `DbConfig.cs`, `MySqlManager.cs`, `RedisManager.cs`, `MongoManager.cs`의 모든 `Console.WriteLine`을 `Logger.Info`, `Logger.Warn`, `Logger.Error`로 전면 교체하여 콘솔 출력과 파일 저장이 일관된 시간과 포맷으로 기록되도록 함.
+  3. **단위 테스트 검증 (`FishGame.Tests/LoggerTests.cs`):** 타임스탬프 형식 일치 검증, 임시 폴더 파일 생성 및 예외 스택트레이스 기록 검증, 10개 태스크 500개 동시 로그 발생 시 스레드 안전성(Concurrency) 검증 등 3종 단위 테스트를 작성하여 전체 16종 테스트 100% 통과를 확인함.
+  4. **아키텍처 문서 동기화:** `Project_Architecture.md`에 신규 `Logging/Logger.cs` 및 `LoggerTests.cs` 매핑을 추가함.

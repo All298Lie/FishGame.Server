@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
+using FishGame.Logging;
 using FishGame.Protocol;
 using MySqlConnector;
 
@@ -99,17 +100,13 @@ namespace FishGame.Storage
                 }
                 catch { }
 
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine($"[MySQL] 연결 성공 — Version: {version}");
-                Console.ResetColor();
+                Logger.Info($"[MySQL] 연결 성공 — Version: {version}");
                 IsAvailable = true;
                 return true;
             }
             catch (Exception ex)
             {
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine($"[MySQL] 연결 실패 ({ex.Message}) — MySQL 없이 게스트/인메모리 모드로 구동됩니다.");
-                Console.ResetColor();
+                Logger.Warn($"[MySQL] 연결 실패 ({ex.Message}) — MySQL 없이 게스트/인메모리 모드로 구동됩니다.", ex);
                 IsAvailable = false;
                 return false;
             }
@@ -320,7 +317,7 @@ namespace FishGame.Storage
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[MySQL 전적 저장 에러] {ex.Message}");
+                Logger.Error($"[MySQL 전적 저장 에러] {ex.Message}", ex);
                 return false;
             }
         }
@@ -367,7 +364,7 @@ namespace FishGame.Storage
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[MySQL 전적 조회 에러] {ex.Message}");
+                Logger.Error($"[MySQL 전적 조회 에러] {ex.Message}", ex);
             }
 
             return list;

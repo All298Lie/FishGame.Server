@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using FishGame.Game;
+using FishGame.Logging;
 
 namespace FishGame.Network
 {
@@ -25,7 +26,7 @@ namespace FishGame.Network
             _listener.Listen(100);
 
             _isRunning = true;
-            Console.WriteLine($"[TCP 서버] 포트 {TCP_PORT}번에서 클라이언트 연결을 기다립니다...");
+            Logger.Info($"[TCP 서버] 포트 {TCP_PORT}번에서 클라이언트 연결을 기다립니다...");
 
             try
             {
@@ -49,7 +50,7 @@ namespace FishGame.Network
             {
                 if (_isRunning)
                 {
-                    Console.WriteLine($"[TCP 서버 에러] {ex.Message}");
+                    Logger.Error($"[TCP 서버 에러] {ex.Message}", ex);
                 }
             }
             finally
@@ -69,7 +70,7 @@ namespace FishGame.Network
             }
             catch { }
 
-            Console.WriteLine("[TCP 서버] 리스너가 종료되었습니다.");
+            Logger.Info("[TCP 서버] 리스너가 종료되었습니다.");
         }
     }
 }

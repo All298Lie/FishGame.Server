@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using FishGame.Logging;
 using FishGame.Network;
 using FishGame.Protocol;
 
@@ -30,7 +31,7 @@ namespace FishGame.Game
             int roomId = Interlocked.Increment(ref _roomIdCounter);
             var room = new GameRoom(roomId);
             _rooms[roomId] = room;
-            Console.WriteLine($"[RoomManager] 새 게임방 생성 완료 - RoomId: {roomId}");
+            Logger.Info($"[RoomManager] 새 게임방 생성 완료 - RoomId: {roomId}");
             return room;
         }
 
@@ -45,7 +46,7 @@ namespace FishGame.Game
             if (_rooms.TryRemove(roomId, out var room))
             {
                 room.StopGame();
-                Console.WriteLine($"[RoomManager] 게임방 제거 완료 - RoomId: {roomId}");
+                Logger.Info($"[RoomManager] 게임방 제거 완료 - RoomId: {roomId}");
             }
         }
 
@@ -96,7 +97,7 @@ namespace FishGame.Game
             {
                 if (availableRoom.TryJoin(session, out _))
                 {
-                    Console.WriteLine($"[RoomManager] {session.Nickname} -> 기존 방 #{availableRoom.RoomId} 스마트 자동 배정 완료 ({availableRoom.GetPlayers().Count}/{GameRoom.MAX_PLAYERS}명)");
+                    Logger.Info($"[RoomManager] {session.Nickname} -> 기존 방 #{availableRoom.RoomId} 스마트 자동 배정 완료 ({availableRoom.GetPlayers().Count}/{GameRoom.MAX_PLAYERS}명)");
 
                     await session.SendAsync(new TcpPacket.S2C_MatchMakingRes
                     {
@@ -143,7 +144,7 @@ namespace FishGame.Game
             }
 
             _matchQueue.Enqueue(session);
-            Console.WriteLine($"[RoomManager] 매칭 큐 등록 - {session.Nickname} (대기열: {_matchQueue.Count}명)");
+            Logger.Info($"[RoomManager] 매칭 큐 등록 - {session.Nickname} (대기열: {_matchQueue.Count}명)");
 
             await session.SendAsync(new TcpPacket.S2C_MatchMakingRes
             {
@@ -287,7 +288,7 @@ namespace FishGame.Game
                 Players = room.GetPlayerInfos()
             });
 
-            Console.WriteLine($"[RoomManager] {session.Nickname} -> 방 {room.RoomId}번 난입 성공!");
+            Logger.Info($"[RoomManager] {session.Nickname} -> 방 {room.RoomId}번 난입 성공!");
         }
     }
 }

@@ -74,16 +74,20 @@ FishGame.Server/
 │   │   ├── Item.cs               # 먹이 아이템 좌표, 점수 가치, 스폰/소멸 상태
 │   │   └── PhysicsJudge.cs       # [서버 권위] 아이템 반경 체크, 30% 겹침 포식 판정
 │   │
-│   └── Storage/                  # [구현 완료] DB 3대장 연동 및 비동기 저장 큐
-│       ├── DbConfig.cs           # dbsettings.json / 샘플 로더 및 연결문자열 관리
-│       ├── MySqlManager.cs       # 회원가입, SHA256 로그인 검증, 트랜잭션 전적 저장
-│       ├── RedisManager.cs       # 실시간 랭킹 순위표 (Sorted Set: ZADD, ZREVRANGE)
-│       ├── MongoManager.cs       # 경기별 전체 플레이 이벤트 BSON 로그 저장 (match_logs)
-│       └── SaveQueue.cs          # Channel 기반 비동기 배치 전적 저장 큐
+│   ├── Storage/                  # [구현 완료] DB 3대장 연동 및 비동기 저장 큐
+│   │   ├── DbConfig.cs           # dbsettings.json / 샘플 로더 및 연결문자열 관리
+│   │   ├── MySqlManager.cs       # 회원가입, SHA256 로그인 검증, 트랜잭션 전적 저장
+│   │   ├── RedisManager.cs       # 실시간 랭킹 순위표 (Sorted Set: ZADD, ZREVRANGE)
+│   │   ├── MongoManager.cs       # 경기별 전체 플레이 이벤트 BSON 로그 저장 (match_logs)
+│   │   └── SaveQueue.cs          # Channel 기반 비동기 배치 전적 저장 큐
+│   │
+│   └── Logging/                  # [구현 완료] 고성능 논블로킹 파일 및 콘솔 로거
+│       └── Logger.cs             # Channel 기반 비동기 큐, 일별 파일 자동 롤링, 밀리초 타임스탬프
 │
-├── FishGame.Tests/               # [테스트 프로젝트] 서버 권위 판정, 스토리지 및 클라 프로토콜 단위 테스트 (xUnit 12종)
+├── FishGame.Tests/               # [테스트 프로젝트] 서버 권위 판정, 스토리지, 로거 및 클라 프로토콜 단위 테스트 (xUnit 16종)
 │   ├── PhysicsJudgeTests.cs      # 스케일 계산, 아이템 충돌, 30% 겹침 포식 단위 검증
 │   ├── StorageTests.cs           # SHA256 해시 일관성, BSON 문서 변환, SaveQueue 검증
+│   ├── LoggerTests.cs            # 로거 타임스탬프 포맷, 파일 저장/예외 기록 및 멀티스레드 안전성 검증
 │   └── ClientProtocolTests.cs    # UDP MOVE/STATE 대칭성, JSON 헤더 타입 추출 검증
 │
 └── FishGame.Client/              # [클라이언트] Unity 6 (6000.3.11f1) 프로젝트

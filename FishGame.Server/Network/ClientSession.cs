@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading.Tasks;
 using FishGame.Game;
+using FishGame.Logging;
 using FishGame.Protocol;
 using FishGame.Storage;
 using Newtonsoft.Json;
@@ -57,7 +58,7 @@ namespace FishGame.Network
         // ============================================================
         public async Task RunAsync()
         {
-            Console.WriteLine($"[TCP 접속] PlayerId: {PlayerId} ({RemoteEndPoint})");
+            Logger.Info($"[TCP 접속] PlayerId: {PlayerId} ({RemoteEndPoint})");
 
             try
             {
@@ -75,7 +76,7 @@ namespace FishGame.Network
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[TCP 에러] PlayerId: {PlayerId} - {ex.Message}");
+                Logger.Error($"[TCP 에러] PlayerId: {PlayerId} - {ex.Message}", ex);
             }
             finally
             {
@@ -129,7 +130,7 @@ namespace FishGame.Network
                     break;
 
                 default:
-                    Console.WriteLine($"[TCP 수신 경고] 처리할 수 없는 패킷: {packetId} ({json})");
+                    Logger.Warn($"[TCP 수신 경고] 처리할 수 없는 패킷: {packetId} ({json})");
                     break;
             }
         }
@@ -143,7 +144,7 @@ namespace FishGame.Network
             var req = JsonConvert.DeserializeObject<TcpPacket.C2S_LoginReq>(json);
             if (req == null) return;
 
-            Console.WriteLine($"[로그인 요청] PlayerId:{PlayerId}, ID:{req.Id}");
+            Logger.Info($"[로그인 요청] PlayerId:{PlayerId}, ID:{req.Id}");
 
             // 1. MySQL DB가 활성화된 경우 실제 계정 인증 수행
             if (MySqlManager.IsAvailable)
@@ -155,7 +156,7 @@ namespace FishGame.Network
                     var existingSession = SessionManager.Instance.FindByDbUserId(user.Id);
                     if (existingSession != null && existingSession.PlayerId != this.PlayerId)
                     {
-                        Console.WriteLine($"[로그인 거부] 이미 접속 중인 계정 (UserId:{user.Id}, Nickname:{user.Nickname})");
+                        Logger.Warn($"[로그인 거부] 이미 접속 중인 계정 (UserId:{user.Id}, Nickname:{user.Nickname})");
                         var duplicateRes = new TcpPacket.S2C_LoginRes
                         {
                             Success = false,
@@ -199,7 +200,7 @@ namespace FishGame.Network
             var existingGuest = SessionManager.Instance.FindByNickname(guestNick);
             if (existingGuest != null && existingGuest.PlayerId != this.PlayerId)
             {
-                Console.WriteLine($"[로그인 거부] 이미 접속 중인 닉네임 (Nickname:{guestNick})");
+                Logger.Warn($"[로그인 거부] 이미 접속 중인 닉네임 (Nickname:{guestNick})");
                 var duplicateRes = new TcpPacket.S2C_LoginRes
                 {
                     Success = false,
@@ -228,7 +229,7 @@ namespace FishGame.Network
             var req = JsonConvert.DeserializeObject<TcpPacket.C2S_RegisterReq>(json);
             if (req == null) return;
 
-            Console.WriteLine($"[회원가입 요청] ID:{req.Id}, Nickname:{req.Nickname}");
+            Logger.Info($"[회원가입 요청] ID:{req.Id}, Nickname:{req.Nickname}");
 
             if (MySqlManager.IsAvailable)
             {
@@ -290,7 +291,7 @@ namespace FishGame.Network
 
         private async Task HandleMatchMakingAsync(string json)
         {
-            Console.WriteLine($"[매칭 요청] PlayerId:{PlayerId}, Nickname:{Nickname}");
+            Logger.Info($"[매칭 요청] PlayerId:{PlayerId}, Nickname:{Nickname}");
             await RoomManager.Instance.EnqueueMatchingAsync(this);
         }
 
@@ -299,13 +300,13 @@ namespace FishGame.Network
             var req = JsonConvert.DeserializeObject<TcpPacket.C2S_DropInReq>(json);
             if (req == null) return;
 
-            Console.WriteLine($"[난입 요청] PlayerId:{PlayerId} -> Target:{req.TargetPlayerName}");
+            Logger.Info($"[난입 요청] PlayerId:{PlayerId} -> Target:{req.TargetPlayerName}");
             await RoomManager.Instance.TryDropInAsync(this, req.TargetPlayerName);
         }
 
         private async Task HandleTotalHistoryAsync(string json)
         {
-            Console.WriteLine($"[전적 조회 요청] PlayerId:{PlayerId}");
+            Logger.Info($"[전적 조회 요청] PlayerId:{PlayerId}");
 
             var histories = new System.Collections.Generic.List<TcpPacket.GameHistory>();
 
@@ -324,7 +325,7 @@ namespace FishGame.Network
 
         private async Task HandleRankingAsync()
         {
-            Console.WriteLine($"[실시간 랭킹 요청] PlayerId:{PlayerId}");
+            Logger.Info($"[실시간 랭킹 요청] PlayerId:{PlayerId}");
 
             var topRankings = await RedisManager.GetTopRankingsAsync(10);
             var res = new TcpPacket.S2C_RankingRes
@@ -342,7 +343,7 @@ namespace FishGame.Network
 
         private async Task HandleLeaveRoomAsync()
         {
-            Console.WriteLine($"[방 나가기 요청] PlayerId:{PlayerId}, Nickname:{Nickname}");
+            Logger.Info($"[방 나가기 요청] PlayerId:{PlayerId}, Nickname:{Nickname}");
 
             if (CurrentRoomId.HasValue)
             {
@@ -386,7 +387,7 @@ namespace FishGame.Network
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[TCP 송신 에러] PlayerId: {PlayerId} - {ex.Message}");
+                Logger.Error($"[TCP 송신 에러] PlayerId: {PlayerId} - {ex.Message}", ex);
                 Disconnect();
             }
         }
@@ -415,7 +416,7 @@ namespace FishGame.Network
             catch { }
 
             SessionManager.Instance.Unregister(PlayerId);
-            Console.WriteLine($"[TCP 퇴장] PlayerId: {PlayerId} ({Nickname}) 연결 종료");
+            Logger.Info($"[TCP 퇴장] PlayerId: {PlayerId} ({Nickname}) 연결 종료");
         }
     }
 }

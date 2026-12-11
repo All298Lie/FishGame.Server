@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using FishGame.Logging;
 using FishGame.Network;
 
 namespace FishGame.Game
@@ -31,7 +32,7 @@ namespace FishGame.Game
         public void Register(ClientSession session)
         {
             _sessions[session.PlayerId] = session;
-            Console.WriteLine($"[SessionManager] 세션 등록 - PlayerId: {session.PlayerId} (현재 접속자: {_sessions.Count}명)");
+            Logger.Info($"[SessionManager] 세션 등록 - PlayerId: {session.PlayerId} (현재 접속자: {_sessions.Count}명)");
         }
 
         /// <summary>세션 해제</summary>
@@ -39,7 +40,7 @@ namespace FishGame.Game
         {
             if (_sessions.TryRemove(playerId, out var session))
             {
-                Console.WriteLine($"[SessionManager] 세션 해제 - PlayerId: {playerId} (현재 접속자: {_sessions.Count}명)");
+                Logger.Info($"[SessionManager] 세션 해제 - PlayerId: {playerId} (현재 접속자: {_sessions.Count}명)");
             }
         }
 

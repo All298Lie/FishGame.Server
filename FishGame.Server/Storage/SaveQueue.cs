@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using FishGame.Logging;
 
 namespace FishGame.Storage
 {
@@ -38,7 +39,7 @@ namespace FishGame.Storage
         /// </summary>
         public static async Task RunAsync(CancellationToken ct)
         {
-            Console.WriteLine("[SaveQueue] 비동기 전적 저장 워커 가동 완료");
+            Logger.Info("[SaveQueue] 비동기 전적 저장 워커 가동 완료");
 
             try
             {
@@ -74,18 +75,14 @@ namespace FishGame.Storage
                                 await MongoManager.SaveMatchLogAsync(match);
                             }
 
-                            Console.ForegroundColor = ConsoleColor.Green;
-                            Console.WriteLine($"[SaveQueue] 📦 매치 전적 저장 완료 (MatchId: {match.MatchId}, 참가자: {match.Players.Count}명, 이벤트: {match.Events.Count}건)");
-                            Console.ResetColor();
+                            Logger.Info($"[SaveQueue] 📦 매치 전적 저장 완료 (MatchId: {match.MatchId}, 참가자: {match.Players.Count}명, 이벤트: {match.Events.Count}건)");
 
                             Interlocked.Increment(ref _saved);
                             isSuccess = true;
                         }
                         catch (Exception ex)
                         {
-                            Console.ForegroundColor = ConsoleColor.Yellow;
-                            Console.WriteLine($"[SaveQueue] 매치 저장 실패 ({attempt}/{MAX_TRY}): {ex.Message}");
-                            Console.ResetColor();
+                            Logger.Warn($"[SaveQueue] 매치 저장 실패 ({attempt}/{MAX_TRY}): {ex.Message}", ex);
 
                             if (attempt < MAX_TRY)
                             {
@@ -96,9 +93,7 @@ namespace FishGame.Storage
 
                     if (!isSuccess)
                     {
-                        Console.ForegroundColor = ConsoleColor.Red;
-                        Console.WriteLine($"[SaveQueue 실패] MatchId {match.MatchId}의 전적 저장을 끝내 완료하지 못했습니다.");
-                        Console.ResetColor();
+                        Logger.Error($"[SaveQueue 실패] MatchId {match.MatchId}의 전적 저장을 끝내 완료하지 못했습니다.");
                         Interlocked.Increment(ref _failed);
                     }
 
@@ -111,7 +106,7 @@ namespace FishGame.Storage
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[SaveQueue 치명적 에러] {ex.Message}");
+                Logger.Error($"[SaveQueue 치명적 에러] {ex.Message}", ex);
             }
         }
     }

@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using FishGame.Logging;
 using StackExchange.Redis;
 
 namespace FishGame.Storage
@@ -40,26 +42,20 @@ namespace FishGame.Storage
 
                 if (!mux.IsConnected)
                 {
-                    Console.ForegroundColor = ConsoleColor.Yellow;
-                    Console.WriteLine($"[Redis] 연결 실패 ({DbConfig.RedisConfig}) — Redis 없이 인게임 순위표만 로컬로 표시됩니다.");
-                    Console.ResetColor();
+                    Logger.Warn($"[Redis] 연결 실패 ({DbConfig.RedisConfig}) — Redis 없이 인게임 순위표만 로컬로 표시됩니다.");
                     _mux = mux;
                     return false;
                 }
 
                 var ping = await mux.GetDatabase().PingAsync();
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine($"[Redis] 연결 성공 — PING: {ping.TotalMilliseconds:0.0}ms");
-                Console.ResetColor();
+                Logger.Info($"[Redis] 연결 성공 — PING: {ping.TotalMilliseconds:0.0}ms");
 
                 _mux = mux;
                 return true;
             }
             catch (Exception ex)
             {
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine($"[Redis] 연결 실패 ({ex.Message}) — Redis 없이 구동됩니다.");
-                Console.ResetColor();
+                Logger.Warn($"[Redis] 연결 실패 ({ex.Message}) — Redis 없이 구동됩니다.", ex);
                 return false;
             }
         }
@@ -86,7 +82,7 @@ namespace FishGame.Storage
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Redis ZADD 에러] {ex.Message}");
+                Logger.Error($"[Redis ZADD 에러] {ex.Message}", ex);
                 return false;
             }
         }
@@ -119,7 +115,7 @@ namespace FishGame.Storage
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[Redis ZREVRANGE 에러] {ex.Message}");
+                    Logger.Error($"[Redis ZREVRANGE 에러] {ex.Message}", ex);
                 }
             }
 
@@ -156,7 +152,7 @@ namespace FishGame.Storage
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Redis ZRANK 에러] {ex.Message}");
+                Logger.Error($"[Redis ZRANK 에러] {ex.Message}", ex);
             }
 
             return null;

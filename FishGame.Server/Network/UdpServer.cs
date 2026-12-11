@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using FishGame.Game;
+using FishGame.Logging;
 using FishGame.Protocol;
 
 namespace FishGame.Network
@@ -30,7 +31,7 @@ namespace FishGame.Network
             _socket.Bind(new IPEndPoint(IPAddress.Any, UDP_PORT));
 
             _isRunning = true;
-            Console.WriteLine($"[UDP 서버] 포트 {UDP_PORT}번에서 실시간 위치 패킷을 대기합니다 (30fps 브로드캐스트)...");
+            Logger.Info($"[UDP 서버] 포트 {UDP_PORT}번에서 실시간 위치 패킷을 대기합니다 (30fps 브로드캐스트)...");
 
             // 수신 루프는 별도 백그라운드 태스크로 구동
             _ = Task.Run(() => ReceiveLoopAsync(ct), ct);
@@ -69,7 +70,7 @@ namespace FishGame.Network
                 {
                     if (_isRunning)
                     {
-                        Console.WriteLine($"[UDP 수신 에러] {ex.Message}");
+                        Logger.Error($"[UDP 수신 에러] {ex.Message}", ex);
                     }
                 }
             }
@@ -94,7 +95,7 @@ namespace FishGame.Network
             if (session.UdpEndPoint == null)
             {
                 session.UdpEndPoint = from;
-                Console.WriteLine($"[UDP 주소 등록] PlayerId:{playerId} ({session.Nickname}) -> {from}");
+                Logger.Info($"[UDP 주소 등록] PlayerId:{playerId} ({session.Nickname}) -> {from}");
             }
 
             // 오래된 패킷 버리기 (UDP 순서 역전 방어)
@@ -185,7 +186,7 @@ namespace FishGame.Network
                 {
                     if (_isRunning)
                     {
-                        Console.WriteLine($"[UDP 브로드캐스트 에러] {ex.Message}");
+                        Logger.Error($"[UDP 브로드캐스트 에러] {ex.Message}", ex);
                     }
                 }
             }
@@ -202,7 +203,7 @@ namespace FishGame.Network
             }
             catch { }
 
-            Console.WriteLine("[UDP 서버] 리스너가 종료되었습니다.");
+            Logger.Info("[UDP 서버] 리스너가 종료되었습니다.");
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using FishGame.Logging;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
@@ -156,9 +157,7 @@ namespace FishGame.Storage
                 // Ping 헬스체크
                 await db.RunCommandAsync<BsonDocument>(new BsonDocument("ping", 1));
 
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine($"[MongoDB] 연결 성공 — Database: {DB_NAME}");
-                Console.ResetColor();
+                Logger.Info($"[MongoDB] 연결 성공 — Database: {DB_NAME}");
 
                 _db = db;
                 await EnsureIndexesAsync();
@@ -166,9 +165,7 @@ namespace FishGame.Storage
             }
             catch (Exception ex)
             {
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine($"[MongoDB] 연결 실패 ({ex.Message}) — MongoDB 없이 구동됩니다.");
-                Console.ResetColor();
+                Logger.Warn($"[MongoDB] 연결 실패 ({ex.Message}) — MongoDB 없이 구동됩니다.", ex);
                 return false;
             }
         }
@@ -197,7 +194,7 @@ namespace FishGame.Storage
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[MongoDB 인덱스 생성 에러] {ex.Message}");
+                Logger.Error($"[MongoDB 인덱스 생성 에러] {ex.Message}", ex);
             }
         }
 
@@ -213,7 +210,7 @@ namespace FishGame.Storage
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[MongoDB 매치 로그 저장 에러] {ex.Message}");
+                Logger.Error($"[MongoDB 매치 로그 저장 에러] {ex.Message}", ex);
                 return false;
             }
         }

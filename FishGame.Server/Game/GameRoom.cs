@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using FishGame.Logging;
 using FishGame.Network;
 using FishGame.Protocol;
 using FishGame.Storage;
@@ -88,7 +89,7 @@ namespace FishGame.Game
                 session.X = (float)(_rand.NextDouble() * (MAP_MAX_X - MAP_MIN_X) + MAP_MIN_X);
                 session.Y = (float)(_rand.NextDouble() * (MAP_MAX_Y - MAP_MIN_Y) + MAP_MIN_Y);
 
-                Console.WriteLine($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 입장 (현재 {_players.Count}/{MAX_PLAYERS}명)");
+                Logger.Info($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 입장 (현재 {_players.Count}/{MAX_PLAYERS}명)");
 
                 // 게임 진행 중 난입(Drop-in)한 경우 현재 활성 아이템 목록 동기화
                 if (State == RoomState.Playing)
@@ -113,7 +114,7 @@ namespace FishGame.Game
             if (_players.TryRemove(session.PlayerId, out _))
             {
                 session.CurrentRoomId = null;
-                Console.WriteLine($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 퇴장 - 사유: {reason} (남은 인원: {_players.Count}명)");
+                Logger.Info($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 퇴장 - 사유: {reason} (남은 인원: {_players.Count}명)");
 
                 // 게임 진행 중 탈주한 경우 탈주자 전적 기록 보관
                 if (State == RoomState.Playing || State == RoomState.Countdown)
@@ -162,7 +163,7 @@ namespace FishGame.Game
                     var lastPlayer = _players.Values.FirstOrDefault();
                     if (lastPlayer != null)
                     {
-                        Console.WriteLine($"[GameRoom {RoomId}] 🏆 상대방 퇴장으로 {lastPlayer.Nickname} 부전승 처리");
+                        Logger.Info($"[GameRoom {RoomId}] 🏆 상대방 퇴장으로 {lastPlayer.Nickname} 부전승 처리");
                         _ = EndGameAsync("상대방 기권으로 부전승", lastPlayer);
                         return;
                     }
@@ -223,7 +224,7 @@ namespace FishGame.Game
             State = RoomState.Countdown;
             _roomCts = new CancellationTokenSource();
 
-            Console.WriteLine($"[GameRoom {RoomId}] 게임 카운트다운 시작 (3초 후 게임 시작)");
+            Logger.Info($"[GameRoom {RoomId}] 게임 카운트다운 시작 (3초 후 게임 시작)");
 
             // 모든 플레이어에게 매칭 완료 및 시작 예고 통지
             var matchNoti = new TcpPacket.S2C_MatchNoti
@@ -253,7 +254,7 @@ namespace FishGame.Game
             // 인게임 플레이 시작
             State = RoomState.Playing;
             _gameStartTime = DateTime.UtcNow;
-            Console.WriteLine($"[GameRoom {RoomId}] 🏁 인게임 시작! (제한시간: {TIME_LIMIT_SECONDS}초)");
+            Logger.Info($"[GameRoom {RoomId}] 🏁 인게임 시작! (제한시간: {TIME_LIMIT_SECONDS}초)");
 
             // 초기 먹이 아이템 일괄 스폰
             SpawnInitialItems();
@@ -284,7 +285,7 @@ namespace FishGame.Game
                 _ = BroadcastAsync(setItemNoti);
             }
 
-            Console.WriteLine($"[GameRoom {RoomId}] 🍎 초기 먹이 아이템 {INITIAL_ITEMS}개 스폰 완료 (최대 유지: {MAX_ITEMS}개)");
+            Logger.Info($"[GameRoom {RoomId}] 🍎 초기 먹이 아이템 {INITIAL_ITEMS}개 스폰 완료 (최대 유지: {MAX_ITEMS}개)");
         }
 
         /// <summary>룸 전용 30fps 서버 권위 틱 루프</summary>
@@ -331,7 +332,7 @@ namespace FishGame.Game
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[GameRoom {RoomId} 틱 에러] {ex.Message}");
+                    Logger.Error($"[GameRoom {RoomId} 틱 에러] {ex.Message}", ex);
                 }
             }
         }
@@ -455,7 +456,7 @@ namespace FishGame.Game
                         p1.MaxScore = Math.Max(p1.MaxScore, p1.Score);
                         p1.Scale = PhysicsJudge.CalculateScale(p1.Score);
 
-                        Console.WriteLine($"[GameRoom {RoomId}] 🐟 포식 발생! {p1.Nickname}(+{gainedScore}점) -> {p2.Nickname} (피식자 겹침비율: {overlapRatio * 100:F0}%)");
+                        Logger.Info($"[GameRoom {RoomId}] 🐟 포식 발생! {p1.Nickname}(+{gainedScore}점) -> {p2.Nickname} (피식자 겹침비율: {overlapRatio * 100:F0}%)");
 
                         lock (_matchEvents)
                         {
@@ -559,7 +560,7 @@ namespace FishGame.Game
                             }
 
                             _ = BroadcastAsync(respawnNoti);
-                            Console.WriteLine($"[GameRoom {RoomId}] {player.Nickname} (ID:{player.PlayerId}) 리스폰 완료 ({player.X:F1}, {player.Y:F1})");
+                            Logger.Info($"[GameRoom {RoomId}] {player.Nickname} (ID:{player.PlayerId}) 리스폰 완료 ({player.X:F1}, {player.Y:F1})");
                         }
                     }
                 }
@@ -575,7 +576,7 @@ namespace FishGame.Game
             if (State == RoomState.Finished) return;
             State = RoomState.Finished;
 
-            Console.WriteLine($"[GameRoom {RoomId}] 🏆 게임 종료! 사유: {reason}");
+            Logger.Info($"[GameRoom {RoomId}] 🏆 게임 종료! 사유: {reason}");
 
             // 점수 기준 내림차순 정렬하여 순위표 생성
             var sortedRankings = _players.Values
@@ -651,7 +652,7 @@ namespace FishGame.Game
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[GameRoom {RoomId}] 전적 Enqueue 실패: {ex.Message}");
+                Logger.Error($"[GameRoom {RoomId}] 전적 Enqueue 실패: {ex.Message}", ex);
             }
 
             // 게임 종료 후 세션들의 CurrentRoomId 초기화 및 룸 매니저에서 방 제거

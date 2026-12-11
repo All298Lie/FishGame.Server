@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using FishGame.Logging;
 
 namespace FishGame.Storage
 {
@@ -40,9 +41,7 @@ namespace FishGame.Storage
                 }
                 else
                 {
-                    Console.ForegroundColor = ConsoleColor.Yellow;
-                    Console.WriteLine($"[DB 설정] {SETTINGS_FILE} 파일을 찾을 수 없어 기본 localhost 설정을 사용합니다.");
-                    Console.ResetColor();
+                    Logger.Warn($"[DB 설정] {SETTINGS_FILE} 파일을 찾을 수 없어 기본 localhost 설정을 사용합니다.");
                     IsLoaded = true;
                     return true;
                 }
@@ -66,14 +65,12 @@ namespace FishGame.Storage
                     MongoConfig = settings.Mongo;
 
                 IsLoaded = true;
-                Console.WriteLine($"[DB 설정] 설정 로드 완료 ({Path.GetFileName(targetPath)})");
+                Logger.Info($"[DB 설정] 설정 로드 완료 ({Path.GetFileName(targetPath)})");
                 return true;
             }
             catch (Exception ex)
             {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine($"[DB 설정] {SETTINGS_FILE} 파싱 실패: {ex.Message}");
-                Console.ResetColor();
+                Logger.Error($"[DB 설정] {SETTINGS_FILE} 파싱 실패: {ex.Message}", ex);
                 IsLoaded = false;
                 return false;
             }
