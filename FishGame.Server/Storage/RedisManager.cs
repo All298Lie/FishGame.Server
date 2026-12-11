@@ -157,5 +157,78 @@ namespace FishGame.Storage
 
             return null;
         }
+
+        /// <summary>
+        /// 특정 룸의 실시간 순위표 갱신 (Sorted Set: room:{roomId}:scores)
+        /// </summary>
+        public static async Task UpdateRoomScoreAsync(int roomId, string nickname, int score)
+        {
+            if (string.IsNullOrWhiteSpace(nickname)) return;
+
+            string roomKey = $"room:{roomId}:scores";
+            if (IsAvailable && Database != null)
+            {
+                try
+                {
+                    await Database.SortedSetAddAsync(roomKey, nickname, score);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"[Redis Room ZADD 에러] {ex.Message}", ex);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 특정 룸의 상위 실시간 순위표 조회 (ZREVRANGE room:{roomId}:scores 0 -1 WITHSCORES)
+        /// </summary>
+        public static async Task<List<RedisRankingEntry>> GetRoomRankingsAsync(int roomId, int count = 10)
+        {
+            var results = new List<RedisRankingEntry>();
+            string roomKey = $"room:{roomId}:scores";
+
+            if (IsAvailable && Database != null)
+            {
+                try
+                {
+                    var entries = await Database.SortedSetRangeByRankWithScoresAsync(
+                        roomKey, 0, count - 1, Order.Descending);
+
+                    int rank = 1;
+                    foreach (var entry in entries)
+                    {
+                        results.Add(new RedisRankingEntry
+                        {
+                            Rank = rank++,
+                            Nickname = entry.Element.ToString(),
+                            Score = (int)entry.Score
+                        });
+                    }
+                    if (results.Count > 0) return results;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"[Redis Room ZREVRANGE 에러] {ex.Message}", ex);
+                }
+            }
+
+            return results;
+        }
+
+        /// <summary>
+        /// 게임방 종료 시 Redis의 해당 룸 키 정리
+        /// </summary>
+        public static async Task RemoveRoomScoresAsync(int roomId)
+        {
+            string roomKey = $"room:{roomId}:scores";
+            if (IsAvailable && Database != null)
+            {
+                try
+                {
+                    await Database.KeyDeleteAsync(roomKey);
+                }
+                catch { }
+            }
+        }
     }
 }

@@ -52,9 +52,8 @@ namespace FishGame.Game
         private List<TcpPacket.GameHistory> _historyList = new();
         private Vector2 _historyScrollPos;
 
-        private bool _showRankingPopup = false;
+        // 인게임 실시간 순위표 데이터 (Redis 연동)
         private List<TcpPacket.RankingEntry> _rankingList = new();
-        private Vector2 _rankingScrollPos;
 
         private bool _showDropInPopup = false;
         private List<TcpPacket.RoomSummary> _roomList = new();
@@ -208,6 +207,12 @@ namespace FishGame.Game
             CurrentPhase = GamePhase.Playing;
             RemainTime = noti.LimitSeconds;
             StatusMessage = "🏁 게임 시작! 먹이를 먹고 상대 물고기를 포식하세요!";
+
+            // 게임 시작 시 모든 물고기에게 3초 무적 깜빡임 시각 효과 부여
+            foreach (var fish in _fishes.Values)
+            {
+                fish.Respawn(fish.transform.position.x, fish.transform.position.y, 3.0f);
+            }
         }
 
         private void OnSetItemNoti(TcpPacket.S2C_SetItemNoti noti)
@@ -363,6 +368,12 @@ namespace FishGame.Game
 
             _fishes[playerId] = fish;
 
+            // 이미 진행 중인 인게임에 스폰된 경우 3초 무적 부여
+            if (CurrentPhase == GamePhase.Playing)
+            {
+                fish.Respawn(x, y, 3.0f);
+            }
+
             if (isLocal)
             {
                 _localFish = fish;
@@ -455,10 +466,17 @@ namespace FishGame.Game
                 GUI.Label(new Rect(BASE_WIDTH * 0.5f - 150, 20, 300, 40), timeStr, centerStyle);
             }
 
-            // 3. 우상단: 킬 로그 알림
+            // 3. 우상단: 실시간 인게임 순위표 (Leaderboard HUD)
+            if (CurrentPhase == GamePhase.Playing || CurrentPhase == GamePhase.Countdown)
+            {
+                DrawInGameLeaderboard();
+            }
+
+            // 4. 우측: 킬 로그 알림 (순위표 아래에 배치)
             if (_killLogs.Count > 0)
             {
-                GUILayout.BeginArea(new Rect(BASE_WIDTH - 340, 20, 320, 180));
+                float killLogY = (CurrentPhase == GamePhase.Playing || CurrentPhase == GamePhase.Countdown) ? 200f : 20f;
+                GUILayout.BeginArea(new Rect(BASE_WIDTH - 280, killLogY, 260, 160));
                 foreach (var log in _killLogs)
                 {
                     GUI.color = new Color(1f, 0.9f, 0.3f, 0.9f);
@@ -468,21 +486,17 @@ namespace FishGame.Game
                 GUILayout.EndArea();
             }
 
-            // 4. 팝업 오버레이 창들 (전적, 랭킹, 난입)
+            // 5. 팝업 오버레이 창들 (전적, 난입)
             if (_showHistoryPopup)
             {
                 DrawHistoryOverlay();
-            }
-            else if (_showRankingPopup)
-            {
-                DrawRankingOverlay();
             }
             else if (_showDropInPopup)
             {
                 DrawDropInOverlay();
             }
 
-            // 5. 게임 종료 결과 오버레이 창
+            // 6. 게임 종료 결과 오버레이 창
             if (CurrentPhase == GamePhase.Finished && _gameEndResult != null)
             {
                 DrawGameEndOverlay();
@@ -560,19 +574,12 @@ namespace FishGame.Game
                 {
                     _showDropInPopup = true;
                     _showHistoryPopup = false;
-                    _showRankingPopup = false;
                 }
 
-                GUILayout.BeginHorizontal();
                 if (GUILayout.Button("📊 내 전적", GUILayout.Height(28)))
                 {
                     _ = net.RequestTotalHistoryAsync();
                 }
-                if (GUILayout.Button("🏆 실시간 랭킹", GUILayout.Height(28)))
-                {
-                    _ = net.RequestRankingAsync();
-                }
-                GUILayout.EndHorizontal();
 
                 if (GUILayout.Button("❌ 게임 종료", GUILayout.Height(26)))
                 {
@@ -725,58 +732,46 @@ namespace FishGame.Game
             GUILayout.EndArea();
         }
 
-        private void DrawRankingOverlay()
+        private void DrawInGameLeaderboard()
         {
-            float w = 480;
-            float h = 420;
-            Rect centerRect = new Rect((BASE_WIDTH - w) * 0.5f, (BASE_HEIGHT - h) * 0.5f, w, h);
-
-            GUI.Box(centerRect, "🏆 실시간 랭킹 순위표 (Redis Sorted Set)");
-
-            GUILayout.BeginArea(new Rect(centerRect.x + 20, centerRect.y + 35, w - 40, h - 45));
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("상위 10인 랭킹 (실시간 점수 기준)", EditorStylesBold());
-            if (GUILayout.Button("🔄 새로고침", GUILayout.Width(100), GUILayout.Height(24)))
-            {
-                _ = NetworkManager.Instance.RequestRankingAsync();
-            }
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(5);
+            float w = 240;
+            float h = 165;
+            GUILayout.BeginArea(new Rect(BASE_WIDTH - w - 20, 20, w, h), GUI.skin.box);
+            GUILayout.Label("🏆 실시간 순위", EditorStylesBold());
 
             if (_rankingList.Count == 0)
             {
-                GUILayout.Label("등록된 랭킹 데이터가 없습니다.");
+                GUILayout.Label("순위 집계 중...");
             }
             else
             {
-                _rankingScrollPos = GUILayout.BeginScrollView(_rankingScrollPos, GUILayout.Height(280));
-
-                foreach (var rank in _rankingList)
+                var myNick = NetworkManager.Instance.MyNickname;
+                for (int i = 0; i < _rankingList.Count && i < 5; i++)
                 {
-                    string medal = rank.Rank switch
+                    var r = _rankingList[i];
+                    bool isMe = r.Nickname.Equals(myNick, StringComparison.OrdinalIgnoreCase);
+
+                    var rowStyle = new GUIStyle(GUI.skin.label) { wordWrap = false };
+                    if (isMe)
                     {
-                        1 => "🥇 1위",
-                        2 => "🥈 2위",
-                        3 => "🥉 3위",
-                        _ => $"   {rank.Rank}위"
+                        rowStyle.normal.textColor = Color.cyan;
+                        rowStyle.fontStyle = FontStyle.Bold;
+                    }
+
+                    string medal = r.Rank switch
+                    {
+                        1 => "🥇",
+                        2 => "🥈",
+                        3 => "🥉",
+                        _ => $"{r.Rank}."
                     };
 
-                    GUILayout.BeginHorizontal("box");
-                    GUILayout.Label(medal, GUILayout.Width(70));
-                    GUILayout.Label(rank.Nickname, GUILayout.Width(180));
-                    GUILayout.Label($"{rank.Score}점", GUILayout.Width(80));
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label(medal, rowStyle, GUILayout.Width(25));
+                    GUILayout.Label(isMe ? $"{r.Nickname} (나)" : r.Nickname, rowStyle, GUILayout.Width(120));
+                    GUILayout.Label($"{r.Score}점", rowStyle, GUILayout.Width(50));
                     GUILayout.EndHorizontal();
                 }
-
-                GUILayout.EndScrollView();
-            }
-
-            GUILayout.Space(8);
-            if (GUILayout.Button("닫기", GUILayout.Height(30)))
-            {
-                _showRankingPopup = false;
             }
             GUILayout.EndArea();
         }

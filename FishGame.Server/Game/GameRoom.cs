@@ -87,10 +87,11 @@ namespace FishGame.Game
                 session.Score = 1;
                 session.Scale = 1.0f;
                 session.IsAlive = true;
+                session.InvulnerableUntilUtc = DateTime.UtcNow.AddSeconds(INVULNERABLE_DURATION_SECONDS);
                 session.X = (float)(_rand.NextDouble() * (MAP_MAX_X - MAP_MIN_X) + MAP_MIN_X);
                 session.Y = (float)(_rand.NextDouble() * (MAP_MAX_Y - MAP_MIN_Y) + MAP_MIN_Y);
 
-                // [재난입 처리] 이전에 해당 방에서 나갔던 기권(Surrendered) 기록이 있다면 취소하고 제거
+                // [재난입 처리] 이전에 해당 방에서 나갔던 기권(Surrendered) 기록 및 리스폰 큐가 있다면 취소하고 제거
                 lock (_leftPlayers)
                 {
                     _leftPlayers.RemoveAll(lp =>
@@ -98,7 +99,12 @@ namespace FishGame.Game
                         lp.Nickname.Equals(session.Nickname, StringComparison.OrdinalIgnoreCase));
                 }
 
-                Logger.Info($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 입장 (현재 {_players.Count}/{MAX_PLAYERS}명)");
+                lock (_respawnQueue)
+                {
+                    _respawnQueue.RemoveAll(q => q.PlayerId == session.PlayerId);
+                }
+
+                Logger.Info($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 입장 (현재 {_players.Count}/{MAX_PLAYERS}명, 3초 무적)");
 
                 // 게임 진행 중 난입(Drop-in)한 경우 현재 활성 아이템 목록 동기화
                 if (State == RoomState.Playing)
@@ -123,6 +129,13 @@ namespace FishGame.Game
             if (_players.TryRemove(session.PlayerId, out _))
             {
                 session.CurrentRoomId = null;
+
+                // 사망 상태에서 퇴장 시 리스폰 대기 큐에서 제거
+                lock (_respawnQueue)
+                {
+                    _respawnQueue.RemoveAll(q => q.PlayerId == session.PlayerId);
+                }
+
                 Logger.Info($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 퇴장 - 사유: {reason} (남은 인원: {_players.Count}명)");
 
                 // 게임 진행 중 탈주한 경우 탈주자 전적 기록 보관
@@ -265,6 +278,12 @@ namespace FishGame.Game
             _gameStartTime = DateTime.UtcNow;
             Logger.Info($"[GameRoom {RoomId}] 🏁 인게임 시작! (제한시간: {TIME_LIMIT_SECONDS}초)");
 
+            // 시작 직후 3초 무적 부여
+            foreach (var p in _players.Values)
+            {
+                p.InvulnerableUntilUtc = DateTime.UtcNow.AddSeconds(INVULNERABLE_DURATION_SECONDS);
+            }
+
             // 초기 먹이 아이템 일괄 스폰
             SpawnInitialItems();
 
@@ -342,6 +361,12 @@ namespace FishGame.Game
 
                     // 6. [서버 권위 판정] 플레이어 간 30% 겹침 포식(PK) 판정
                     ProcessPlayerEats();
+
+                    // 7. [Redis 실시간 순위표] 초당 1회(약 30틱 주기) 룸 랭킹 Redis 갱신 및 브로드캐스트
+                    if (_currentTick % 30 == 0)
+                    {
+                        _ = BroadcastRoomRankingsAsync();
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -351,6 +376,55 @@ namespace FishGame.Game
                 {
                     Logger.Error($"[GameRoom {RoomId} 틱 에러] {ex.Message}", ex);
                 }
+            }
+        }
+
+        /// <summary>Redis Sorted Set 기반 실시간 인게임 순위표 갱신 및 브로드캐스트</summary>
+        private async Task BroadcastRoomRankingsAsync()
+        {
+            if (State != RoomState.Playing) return;
+
+            try
+            {
+                // 1. 각 플레이어의 최신 점수를 Redis 룸 키에 반영 (ZADD)
+                foreach (var p in _players.Values)
+                {
+                    await RedisManager.UpdateRoomScoreAsync(RoomId, p.Nickname, p.Score);
+                }
+
+                // 2. Redis에서 실시간 상위 순위표 조회 (ZREVRANGE)
+                var redisRankings = await RedisManager.GetRoomRankingsAsync(RoomId, 5);
+
+                List<TcpPacket.RankingEntry> list;
+                if (redisRankings.Count > 0)
+                {
+                    list = redisRankings.Select(r => new TcpPacket.RankingEntry
+                    {
+                        Rank = r.Rank,
+                        Nickname = r.Nickname,
+                        Score = r.Score
+                    }).ToList();
+                }
+                else
+                {
+                    // Redis 미연결 시 로컬 메모리 기준 폴백
+                    list = _players.Values
+                        .OrderByDescending(p => p.Score)
+                        .Take(5)
+                        .Select((p, idx) => new TcpPacket.RankingEntry
+                        {
+                            Rank = idx + 1,
+                            Nickname = p.Nickname,
+                            Score = p.Score
+                        }).ToList();
+                }
+
+                var res = new TcpPacket.S2C_RankingRes { Rankings = list };
+                await BroadcastAsync(res);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"[GameRoom {RoomId}] 랭킹 브로드캐스트 에러: {ex.Message}", ex);
             }
         }
 
@@ -692,6 +766,7 @@ namespace FishGame.Game
             {
                 p.CurrentRoomId = null;
             }
+            _ = RedisManager.RemoveRoomScoresAsync(RoomId);
             RoomManager.Instance.RemoveRoom(RoomId);
         }
 
