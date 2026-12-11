@@ -120,9 +120,11 @@ namespace FishGame.Game
 
                     if (availableRoom.State == RoomState.Playing)
                     {
+                        await availableRoom.SyncActiveItemsToPlayerAsync(session);
                         await session.SendAsync(new TcpPacket.S2C_GameStartNoti
                         {
-                            LimitSeconds = GameRoom.TIME_LIMIT_SECONDS
+                            LimitSeconds = availableRoom.GetRemainSeconds(),
+                            StartUtcTicks = DateTime.UtcNow.Ticks
                         });
                     }
 
@@ -202,10 +204,10 @@ namespace FishGame.Game
         }
 
         // ============================================================
-        // 2. 특정 유저 방으로 난입 (Drop-in)
+        // 2. 닉네임 기반 특정 유저 방으로 난입 (Drop-in)
         // ============================================================
 
-        public async Task TryDropInAsync(ClientSession session, string targetNicknameOrRoomId)
+        public async Task TryDropInAsync(ClientSession session, string targetNickname)
         {
             if (session.CurrentRoomId.HasValue)
             {
@@ -217,35 +219,50 @@ namespace FishGame.Game
                 return;
             }
 
-            GameRoom? room = null;
-
-            // 1. 방 번호로 직접 검색 시도
-            if (int.TryParse(targetNicknameOrRoomId, out int targetRoomId))
-            {
-                room = FindRoom(targetRoomId);
-            }
-
-            // 2. 닉네임으로 검색 시도
-            if (room == null)
-            {
-                var targetSession = SessionManager.Instance.FindByNickname(targetNicknameOrRoomId);
-                if (targetSession != null && targetSession.CurrentRoomId.HasValue)
-                {
-                    room = FindRoom(targetSession.CurrentRoomId.Value);
-                }
-            }
-
-            if (room == null || (room.State != RoomState.Playing && room.State != RoomState.Waiting))
+            if (string.IsNullOrWhiteSpace(targetNickname))
             {
                 await session.SendAsync(new TcpPacket.S2C_DropInRes
                 {
                     Success = false,
-                    Message = "해당 유저 또는 방을 찾을 수 없거나 난입할 수 없는 상태입니다."
+                    Message = "난입할 상대방의 닉네임을 입력하세요."
                 });
                 return;
             }
 
-            // 3. 방에 난입 시도
+            if (targetNickname.Equals(session.Nickname, StringComparison.OrdinalIgnoreCase))
+            {
+                await session.SendAsync(new TcpPacket.S2C_DropInRes
+                {
+                    Success = false,
+                    Message = "자기 자신에게는 난입할 수 없습니다."
+                });
+                return;
+            }
+
+            // 닉네임으로 대상 플레이어 세션 조회
+            var targetSession = SessionManager.Instance.FindByNickname(targetNickname.Trim());
+            if (targetSession == null || !targetSession.CurrentRoomId.HasValue)
+            {
+                await session.SendAsync(new TcpPacket.S2C_DropInRes
+                {
+                    Success = false,
+                    Message = $"'{targetNickname}' 님은 현재 접속 중이 아니거나 게임방에 참여하고 있지 않습니다."
+                });
+                return;
+            }
+
+            GameRoom? room = FindRoom(targetSession.CurrentRoomId.Value);
+            if (room == null || (room.State != RoomState.Playing && room.State != RoomState.Waiting && room.State != RoomState.Countdown))
+            {
+                await session.SendAsync(new TcpPacket.S2C_DropInRes
+                {
+                    Success = false,
+                    Message = $"'{targetNickname}' 님의 방이 종료되었거나 난입할 수 없는 상태입니다."
+                });
+                return;
+            }
+
+            // 방에 난입 시도
             if (!room.TryJoin(session, out string failReason))
             {
                 await session.SendAsync(new TcpPacket.S2C_DropInRes
@@ -256,39 +273,40 @@ namespace FishGame.Game
                 return;
             }
 
-            // 난입 성공 응답
+            // 1. 난입 성공 응답
             await session.SendAsync(new TcpPacket.S2C_DropInRes
             {
                 Success = true,
                 RoomId = room.RoomId,
-                Message = $"방 {room.RoomId}번에 난입 성공"
+                Message = $"'{targetNickname}' 님의 게임방(#{room.RoomId})에 난입 성공!"
             });
 
-            // 난입 유저에게 현재 방의 참가자 목록 전달
+            // 2. 난입 유저에게 현재 방의 모든 플레이어 목록 전달
             await session.SendAsync(new TcpPacket.S2C_MatchNoti
             {
                 RoomId = room.RoomId,
                 Players = room.GetPlayerInfos()
             });
 
-            // 기존 방 참가자들에게 새 유저 난입 통지
-            var newPlayerInfo = new TcpPacket.PlayerInfo
-            {
-                PlayerId = session.PlayerId,
-                Nickname = session.Nickname,
-                X = session.X,
-                Y = session.Y,
-                Score = session.Score,
-                Scale = session.Scale
-            };
-
+            // 3. 기존 방 참가자들에게 새 유저 난입 통지 (새 유저 포함 전체 목록)
             await room.BroadcastExceptAsync(session.PlayerId, new TcpPacket.S2C_MatchNoti
             {
                 RoomId = room.RoomId,
                 Players = room.GetPlayerInfos()
             });
 
-            Logger.Info($"[RoomManager] {session.Nickname} -> 방 {room.RoomId}번 난입 성공!");
+            // 4. 게임 진행 중 난입인 경우: 활성 아이템 동기화 및 현재 남은 시간 전달
+            if (room.State == RoomState.Playing)
+            {
+                await room.SyncActiveItemsToPlayerAsync(session);
+                await session.SendAsync(new TcpPacket.S2C_GameStartNoti
+                {
+                    LimitSeconds = room.GetRemainSeconds(),
+                    StartUtcTicks = DateTime.UtcNow.Ticks
+                });
+            }
+
+            Logger.Info($"[RoomManager] {session.Nickname} -> {targetNickname}님의 방 #{room.RoomId}번 난입 성공! (남은시간: {room.GetRemainSeconds()}초)");
         }
     }
 }

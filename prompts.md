@@ -143,3 +143,13 @@
   2. **서버 전역 로깅 체계 단일화:** `Program.cs`, `SaveQueue.cs`, `TcpServer.cs`, `UdpServer.cs`, `ClientSession.cs`, `GameRoom.cs`, `RoomManager.cs`, `SessionManager.cs`, `DbConfig.cs`, `MySqlManager.cs`, `RedisManager.cs`, `MongoManager.cs`의 모든 `Console.WriteLine`을 `Logger.Info`, `Logger.Warn`, `Logger.Error`로 전면 교체하여 콘솔 출력과 파일 저장이 일관된 시간과 포맷으로 기록되도록 함.
   3. **단위 테스트 검증 (`FishGame.Tests/LoggerTests.cs`):** 타임스탬프 형식 일치 검증, 임시 폴더 파일 생성 및 예외 스택트레이스 기록 검증, 10개 태스크 500개 동시 로그 발생 시 스레드 안전성(Concurrency) 검증 등 3종 단위 테스트를 작성하여 전체 16종 테스트 100% 통과를 확인함.
   4. **아키텍처 문서 동기화:** `Project_Architecture.md`에 신규 `Logging/Logger.cs` 및 `LoggerTests.cs` 매핑을 추가함.
+
+### [난입 버그 해결 및 난입 로직 단순화] 난입 시 시간 정지/아이템 소실 버그 해결 및 닉네임 입력 기반 단일화
+- **일시:** 2026-12-11
+- **프롬프트:** "클라이언트 3개로 난입 테스트를 진행했는데 문제가 발생했어. 1. 난입시 시간 정지, 기존 참여하던 인원의 시간은 흐르던 상태에서 멈추고, 난입한 인원은 3분에서 움직이지 않아. 2. 맵 내에 생성되어있던 아이템 삭제. 난입한 즉시 맵에 기존에 생성되어있던 아이템이 삭제가되고 이후 하나씩 리젠이 돼. 3. 난입 시스템의 문제는 아닌데, 내가 의도한 게임 난입은 닉네임만 입력해서 들어가는 기능만을 난입이라 표현했는데, 생성되어있는 게임방 목록을 보는건 내 의도와는 맞지 않는거같아. 닉네임 입력만을 통해 방 참여를 하는것만 난입으로 사용하고, 그 이외의 참여 방식은 빠른 게임 시작(스마트 매칭)만을 통해 하는 방식으로 고정해줘."
+- **결과를 어떻게 썼나:** 고쳐서
+- **내가 고친 부분:**
+  1. **진행 중 난입 시 엔티티 삭제 및 카운트다운 초기화 방지 (`GameManager.cs`):** 클라이언트 `OnMatchNoti`에서 이미 `CurrentPhase == GamePhase.Playing` 상태일 때 `ClearAllEntities()`와 `CurrentPhase = Countdown` 강제 재설정을 차단함. 기존 플레이어는 아이템 소실 없이 게임을 유지하며, 새로 난입한 플레이어의 물고기만 동적 스폰하도록 수정함.
+  2. **서버-클라이언트 실시간 남은 시간 동기화 (`GameRoom.cs`, `RoomManager.cs`):** `GameRoom.GetRemainSeconds()`를 신설하여 진행 중인 게임방에 난입할 경우 서버의 실제 남은 시간(예: 140초)과 동기화된 `S2C_GameStartNoti`를 전송함. 난입 즉시 `Playing` 페이즈로 전환되어 기존 플레이어들과 오차 없이 동일한 타이머가 카운트다운되도록 해결함.
+  3. **맵 내 활성 아이템 실시간 전송 순서 보장:** 난입한 플레이어에게 맵에 스폰되어 있는 전체 아이템 목록(`SyncActiveItemsToPlayerAsync`)을 `S2C_SetItemNoti`로 즉시 전달하여 난입 즉시 기존 아이템들이 정상 렌더링되도록 처리함.
+  4. **닉네임 입력 기반 난입 단일화 및 방 목록 UI 제거 (`GameManager.cs`, `RoomManager.cs`):** 사용자의 기획 의도에 맞추어 불필요한 방 목록 조회 팝업을 전면 제거하고, 로비의 `[🚪 닉네임으로 난입하기]` 팝업을 통해 상대방 닉네임 입력으로만 방에 직접 참여하도록 단순화함. 일반 참가는 `[🎮 빠른 게임 시작 (스마트 매칭)]` 단일 버튼으로 고정함.

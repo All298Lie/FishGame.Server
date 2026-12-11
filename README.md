@@ -48,7 +48,7 @@
 | 1002 | `C2S_RegisterReq` | `string Id, string Password, string Nickname` | 회원가입 요청 (MySQL 저장) |
 | 1003 | `C2S_CheckNicknameReq` | `string Nickname` | 닉네임 중복 검사 |
 | 1004 | `C2S_MatchMakingReq` | - | 방 매칭 요청 (최소 2인 이상 시 방 시작) |
-| 1005 | `C2S_DropInReq` | `string TargetPlayerName` | 특정 유저 또는 방 번호로 난입 요청 |
+| 1005 | `C2S_DropInReq` | `string TargetPlayerName` | 특정 유저 닉네임으로 직접 난입 요청 |
 | 1006 | `C2S_TotalHistoryReq` | - | 누적 전적 조회 요청 (MySQL) |
 | 1007 | `C2S_RankingReq` | - | 실시간 순위표 랭킹 요청 (Redis) |
 | 1008 | `C2S_LeaveRoomReq` | - | 로비로 나가기 / 기권 요청 |
@@ -111,4 +111,4 @@ dotnet run --project FishGame.Server/FishGame.Server.csproj
 ```bash
 dotnet test FishGame.sln
 ```
-- xUnit 단위 테스트 13종이 전체 통과합니다.
+- xUnit 단위 테스트 16종(물리 판정, 스토리지/비동기큐, 네트워크 프로토콜, 파일 로거)이 전체 통과합니다.

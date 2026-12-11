@@ -196,8 +196,16 @@ namespace FishGame.Game
             }).ToList();
         }
 
+        /// <summary>현재 진행 중인 게임의 남은 시간(초) 반환</summary>
+        public int GetRemainSeconds()
+        {
+            if (State != RoomState.Playing) return TIME_LIMIT_SECONDS;
+            double elapsed = (DateTime.UtcNow - _gameStartTime).TotalSeconds;
+            return Math.Max(1, (int)(TIME_LIMIT_SECONDS - elapsed));
+        }
+
         /// <summary>난입자에게 현재 스폰된 활성 아이템 목록 전송</summary>
-        private async Task SyncActiveItemsToPlayerAsync(ClientSession session)
+        public async Task SyncActiveItemsToPlayerAsync(ClientSession session)
         {
             var activeItems = _items.Values.Where(i => i.IsActive).ToList();
             foreach (var item in activeItems)

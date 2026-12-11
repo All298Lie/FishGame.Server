@@ -177,6 +177,22 @@ namespace FishGame.Game
 
         private void OnMatchNoti(TcpPacket.S2C_MatchNoti noti)
         {
+            if (CurrentPhase == GamePhase.Playing)
+            {
+                // 이미 인게임 진행 중인데 다른 유저가 난입한 경우
+                // 기존 엔티티(아이템, 물고기)를 지우거나 Phase(타이머)를 Countdown으로 리셋하지 않음
+                StatusMessage = $"[룸 {noti.RoomId}] 새 플레이어가 난입했습니다!";
+
+                foreach (var p in noti.Players)
+                {
+                    if (!_fishes.ContainsKey(p.PlayerId))
+                    {
+                        SpawnFish(p.PlayerId, p.Nickname, p.X, p.Y, p.Score, p.Scale);
+                    }
+                }
+                return;
+            }
+
             ClearAllEntities();
             CurrentPhase = GamePhase.Countdown;
             StatusMessage = $"[룸 {noti.RoomId}] 매칭 완료! 게임 준비 중...";
@@ -534,18 +550,17 @@ namespace FishGame.Game
 
             if (CurrentPhase == GamePhase.Lobby)
             {
-                if (GUILayout.Button("🎮 빠른 게임 시작 (최대 10인)", GUILayout.Height(30)))
+                if (GUILayout.Button("🎮 빠른 게임 시작 (스마트 매칭)", GUILayout.Height(32)))
                 {
                     _ = net.RequestMatchMakingAsync();
                     StatusMessage = "매칭 대기열에 등록되었습니다...";
                 }
 
-                if (GUILayout.Button("🚪 게임 난입 (Drop-in)", GUILayout.Height(28)))
+                if (GUILayout.Button("🚪 닉네임으로 난입하기", GUILayout.Height(28)))
                 {
                     _showDropInPopup = true;
                     _showHistoryPopup = false;
                     _showRankingPopup = false;
-                    _ = net.RequestRoomListAsync();
                 }
 
                 GUILayout.BeginHorizontal();
@@ -768,66 +783,42 @@ namespace FishGame.Game
 
         private void DrawDropInOverlay()
         {
-            float w = 560;
-            float h = 420;
+            float w = 440;
+            float h = 220;
             Rect centerRect = new Rect((BASE_WIDTH - w) * 0.5f, (BASE_HEIGHT - h) * 0.5f, w, h);
 
-            GUI.Box(centerRect, "🚪 게임 난입 (Drop-in Matching)");
+            GUI.Box(centerRect, "🚪 닉네임으로 난입 (Drop-in)");
 
-            GUILayout.BeginArea(new Rect(centerRect.x + 20, centerRect.y + 35, w - 40, h - 45));
+            GUILayout.BeginArea(new Rect(centerRect.x + 25, centerRect.y + 40, w - 50, h - 50));
+
+            GUILayout.Label("난입할 상대방의 닉네임을 입력하세요:", EditorStylesBold());
+            GUILayout.Space(8);
+
+            _inputDropInTarget = GUILayout.TextField(_inputDropInTarget, 20, GUILayout.Height(32));
+
+            GUILayout.Space(14);
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("진행 중인 게임방 목록:", EditorStylesBold());
-            if (GUILayout.Button("🔄 새로고침", GUILayout.Width(100), GUILayout.Height(24)))
-            {
-                _ = NetworkManager.Instance.RequestRoomListAsync();
-            }
-            GUILayout.EndHorizontal();
-
-            _roomScrollPos = GUILayout.BeginScrollView(_roomScrollPos, GUILayout.Height(200));
-
-            if (_roomList.Count == 0)
-            {
-                GUILayout.Label("현재 진행 중인 방이 없습니다.");
-            }
-            else
-            {
-                foreach (var room in _roomList)
-                {
-                    GUILayout.BeginHorizontal("box");
-                    string playersStr = string.Join(", ", room.PlayerNames);
-                    GUILayout.Label($"방 #{room.RoomId} [{room.State}] ({room.PlayerCount}/{room.MaxPlayers}명)\n유저: {playersStr}");
-
-                    if (GUILayout.Button("난입하기", GUILayout.Width(80), GUILayout.Height(35)))
-                    {
-                        _ = NetworkManager.Instance.RequestDropInAsync(room.RoomId.ToString());
-                        _showDropInPopup = false;
-                    }
-                    GUILayout.EndHorizontal();
-                }
-            }
-
-            GUILayout.EndScrollView();
-
-            GUILayout.Space(5);
-            GUILayout.Label("또는 대상 방 번호 / 플레이어 닉네임 직접 입력:");
-            GUILayout.BeginHorizontal();
-            _inputDropInTarget = GUILayout.TextField(_inputDropInTarget, GUILayout.Height(28));
-            if (GUILayout.Button("난입 요청", GUILayout.Width(90), GUILayout.Height(28)))
+            if (GUILayout.Button("난입하기", GUILayout.Height(34)))
             {
                 if (!string.IsNullOrWhiteSpace(_inputDropInTarget))
                 {
-                    _ = NetworkManager.Instance.RequestDropInAsync(_inputDropInTarget);
+                    _ = NetworkManager.Instance.RequestDropInAsync(_inputDropInTarget.Trim());
                     _showDropInPopup = false;
+                    StatusMessage = $"'{_inputDropInTarget.Trim()}' 님의 게임방으로 난입을 요청했습니다...";
+                }
+                else
+                {
+                    StatusMessage = "난입할 대상 플레이어의 닉네임을 입력하세요.";
                 }
             }
-            GUILayout.EndHorizontal();
 
-            GUILayout.Space(10);
-            if (GUILayout.Button("닫기", GUILayout.Height(30)))
+            if (GUILayout.Button("취소", GUILayout.Width(100), GUILayout.Height(34)))
             {
                 _showDropInPopup = false;
             }
+            GUILayout.EndHorizontal();
+
             GUILayout.EndArea();
         }
 
