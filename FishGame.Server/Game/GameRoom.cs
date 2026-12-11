@@ -30,7 +30,8 @@ namespace FishGame.Game
         private const int TICK_MS = 33; // 30fps (약 33ms)
 
         // 맵 및 아이템 설정
-        public const int MAX_ITEMS = 40;
+        public const int INITIAL_ITEMS = 15; // 맵 초기 스폰 수량
+        public const int MAX_ITEMS = 20;     // 맵 동시 최대 유지 수량
         public const float MAP_MIN_X = -9.0f;
         public const float MAP_MAX_X = 9.0f;
         public const float MAP_MIN_Y = -5.5f;
@@ -264,7 +265,7 @@ namespace FishGame.Game
         private void SpawnInitialItems()
         {
             _items.Clear();
-            for (int i = 0; i < MAX_ITEMS; i++)
+            for (int i = 0; i < INITIAL_ITEMS; i++)
             {
                 float x = (float)(_rand.NextDouble() * (MAP_MAX_X - MAP_MIN_X) + MAP_MIN_X);
                 float y = (float)(_rand.NextDouble() * (MAP_MAX_Y - MAP_MIN_Y) + MAP_MIN_Y);
@@ -283,7 +284,7 @@ namespace FishGame.Game
                 _ = BroadcastAsync(setItemNoti);
             }
 
-            Console.WriteLine($"[GameRoom {RoomId}] 🍎 초기 먹이 아이템 {MAX_ITEMS}개 스폰 완료");
+            Console.WriteLine($"[GameRoom {RoomId}] 🍎 초기 먹이 아이템 {INITIAL_ITEMS}개 스폰 완료 (최대 유지: {MAX_ITEMS}개)");
         }
 
         /// <summary>룸 전용 30fps 서버 권위 틱 루프</summary>

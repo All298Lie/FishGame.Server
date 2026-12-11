@@ -69,6 +69,7 @@ namespace FishGame.Game
                 return;
             }
             _instance = this;
+            Application.runInBackground = true;
         }
 
         private void Start()
@@ -533,7 +534,7 @@ namespace FishGame.Game
 
             if (CurrentPhase == GamePhase.Lobby)
             {
-                if (GUILayout.Button("🎮 2인 매칭 시작", GUILayout.Height(30)))
+                if (GUILayout.Button("🎮 빠른 게임 시작 (최대 10인)", GUILayout.Height(30)))
                 {
                     _ = net.RequestMatchMakingAsync();
                     StatusMessage = "매칭 대기열에 등록되었습니다...";
@@ -619,8 +620,8 @@ namespace FishGame.Game
 
         private void DrawHistoryOverlay()
         {
-            float w = 640;
-            float h = 440;
+            float w = 660;
+            float h = 450;
             Rect centerRect = new Rect((BASE_WIDTH - w) * 0.5f, (BASE_HEIGHT - h) * 0.5f, w, h);
 
             GUI.Box(centerRect, "📊 내 게임 전적 (MySQL 영구 기록)");
@@ -633,42 +634,68 @@ namespace FishGame.Game
             }
             else
             {
-                _historyScrollPos = GUILayout.BeginScrollView(_historyScrollPos, GUILayout.Height(320));
+                _historyScrollPos = GUILayout.BeginScrollView(_historyScrollPos, GUILayout.Height(330));
+
+                var colHeaderStyle = new GUIStyle(GUI.skin.label) { wordWrap = false, fontStyle = FontStyle.Bold };
 
                 GUILayout.BeginHorizontal("box");
-                GUILayout.Label("일시", GUILayout.Width(130));
-                GUILayout.Label("상태", GUILayout.Width(120));
-                GUILayout.Label("순위", GUILayout.Width(45));
-                GUILayout.Label("점수", GUILayout.Width(50));
-                GUILayout.Label("K/D", GUILayout.Width(60));
-                GUILayout.Label("먹이", GUILayout.Width(50));
+                GUILayout.Label("일시", colHeaderStyle, GUILayout.Width(125));
+                GUILayout.Label("결과", colHeaderStyle, GUILayout.Width(105));
+                GUILayout.Label("순위", colHeaderStyle, GUILayout.Width(45));
+                GUILayout.Label("점수", colHeaderStyle, GUILayout.Width(55));
+                GUILayout.Label("K/D", colHeaderStyle, GUILayout.Width(55));
+                GUILayout.Label("먹이", colHeaderStyle, GUILayout.Width(45));
                 GUILayout.EndHorizontal();
+
+                var noWrapRowStyle = new GUIStyle(GUI.skin.label) { wordWrap = false };
 
                 foreach (var hItem in _historyList)
                 {
                     GUILayout.BeginHorizontal();
-                    GUILayout.Label(hItem.PlayedAt.ToString("yy-MM-dd HH:mm"), GUILayout.Width(130));
+                    GUILayout.Label(hItem.PlayedAt.ToString("yy-MM-dd HH:mm"), noWrapRowStyle, GUILayout.Width(125));
 
-                    // 상태별 컬러 레이블
-                    string statusKr = hItem.Status switch
+                    // 직관적인 승리 / 패배 / 부전승 / 기권 표기
+                    string statusKr;
+                    Color statusCol;
+
+                    if (hItem.Status == "OpponentLeft")
                     {
-                        "Normal" => "정상 완료",
-                        "Surrendered" => "⚠️ 탈주/기권",
-                        "OpponentLeft" => "🏆 부전승(상대탈주)",
-                        "Aborted" => "경기 취소",
-                        _ => hItem.Status
-                    };
+                        statusKr = "🏆 부전승";
+                        statusCol = new Color(0.4f, 1f, 0.4f);
+                    }
+                    else if (hItem.Status == "Surrendered")
+                    {
+                        statusKr = "⚠️ 기권/탈주";
+                        statusCol = new Color(1f, 0.4f, 0.4f);
+                    }
+                    else if (hItem.Status == "Aborted")
+                    {
+                        statusKr = "경기 취소";
+                        statusCol = Color.yellow;
+                    }
+                    else // "Normal" 정상 종료 기록
+                    {
+                        if (hItem.RankInRoom == 1)
+                        {
+                            statusKr = "🏆 승리";
+                            statusCol = new Color(1f, 0.9f, 0.2f);
+                        }
+                        else
+                        {
+                            statusKr = "패배";
+                            statusCol = new Color(0.85f, 0.85f, 0.85f);
+                        }
+                    }
 
                     Color prevCol = GUI.color;
-                    if (hItem.Status == "Surrendered") GUI.color = new Color(1f, 0.4f, 0.4f);
-                    else if (hItem.Status == "OpponentLeft") GUI.color = new Color(0.4f, 1f, 0.4f);
-                    GUILayout.Label(statusKr, GUILayout.Width(120));
+                    GUI.color = statusCol;
+                    GUILayout.Label(statusKr, noWrapRowStyle, GUILayout.Width(105));
                     GUI.color = prevCol;
 
-                    GUILayout.Label($"{hItem.RankInRoom}위", GUILayout.Width(45));
-                    GUILayout.Label($"{hItem.FinalScore}점", GUILayout.Width(50));
-                    GUILayout.Label($"{hItem.Kills}/{hItem.Deaths}", GUILayout.Width(60));
-                    GUILayout.Label($"{hItem.ItemsEaten}개", GUILayout.Width(50));
+                    GUILayout.Label($"{hItem.RankInRoom}위", noWrapRowStyle, GUILayout.Width(45));
+                    GUILayout.Label($"{hItem.FinalScore}점", noWrapRowStyle, GUILayout.Width(55));
+                    GUILayout.Label($"{hItem.Kills}/{hItem.Deaths}", noWrapRowStyle, GUILayout.Width(55));
+                    GUILayout.Label($"{hItem.ItemsEaten}개", noWrapRowStyle, GUILayout.Width(45));
                     GUILayout.EndHorizontal();
                 }
 

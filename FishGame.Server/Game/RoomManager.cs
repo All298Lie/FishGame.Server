@@ -70,7 +70,7 @@ namespace FishGame.Game
         }
 
         // ============================================================
-        // 1. 매치메이킹 큐 (최소 2인 도달 시 자동 방 시작)
+        // 1. 스마트 매치메이킹 (빈자리 방 우선 자동 배정, 없을 시 2인 신규 방 생성)
         // ============================================================
 
         public async Task EnqueueMatchingAsync(ClientSession session)
@@ -87,6 +87,49 @@ namespace FishGame.Game
                 return;
             }
 
+            // [스마트 매칭 1단계] 현재 진행 중 또는 대기 중인 방 중 빈자리(< MAX_PLAYERS)가 있는 방 탐색
+            var availableRoom = _rooms.Values
+                .FirstOrDefault(r => (r.State == RoomState.Playing || r.State == RoomState.Waiting || r.State == RoomState.Countdown)
+                                  && r.GetPlayers().Count < GameRoom.MAX_PLAYERS);
+
+            if (availableRoom != null)
+            {
+                if (availableRoom.TryJoin(session, out _))
+                {
+                    Console.WriteLine($"[RoomManager] {session.Nickname} -> 기존 방 #{availableRoom.RoomId} 스마트 자동 배정 완료 ({availableRoom.GetPlayers().Count}/{GameRoom.MAX_PLAYERS}명)");
+
+                    await session.SendAsync(new TcpPacket.S2C_MatchMakingRes
+                    {
+                        Success = true,
+                        RoomId = availableRoom.RoomId,
+                        Message = $"방 #{availableRoom.RoomId}에 자동 참여했습니다."
+                    });
+
+                    await session.SendAsync(new TcpPacket.S2C_MatchNoti
+                    {
+                        RoomId = availableRoom.RoomId,
+                        Players = availableRoom.GetPlayerInfos()
+                    });
+
+                    await availableRoom.BroadcastExceptAsync(session.PlayerId, new TcpPacket.S2C_MatchNoti
+                    {
+                        RoomId = availableRoom.RoomId,
+                        Players = availableRoom.GetPlayerInfos()
+                    });
+
+                    if (availableRoom.State == RoomState.Playing)
+                    {
+                        await session.SendAsync(new TcpPacket.S2C_GameStartNoti
+                        {
+                            LimitSeconds = GameRoom.TIME_LIMIT_SECONDS
+                        });
+                    }
+
+                    return;
+                }
+            }
+
+            // [스마트 매칭 2단계] 참여 가능한 기존 방이 없으면 대기열 등록 후 2인 시 새 방 생성
             // 이미 대기열에 등록된 세션이거나 동일 닉네임인 경우 방어
             if (_matchQueue.Any(s => s.PlayerId == session.PlayerId || s.Nickname.Equals(session.Nickname, StringComparison.OrdinalIgnoreCase)))
             {

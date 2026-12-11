@@ -14,6 +14,9 @@ namespace FishGame.Game
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoStart()
         {
+            // 백그라운드 창에서도 프레임 및 네트워크 갱신 유지 (멀티플레이어 필수)
+            Application.runInBackground = true;
+
             // 1. NetworkManager 확인 및 생성
             if (NetworkManager.Instance == null)
             {

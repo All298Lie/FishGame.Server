@@ -157,17 +157,20 @@ namespace FishGame.Game
                 newPos.y = Mathf.Clamp(newPos.y, GameConfig.MAP_MIN_Y, GameConfig.MAP_MAX_Y);
                 transform.position = newPos;
 
-                // 유영 진행 방향으로 물고기 머리 회전
+                // 유영 진행 방향으로 물고기 머리 회전 (360도 경계 안전 회전)
                 _currentAngle = Mathf.Atan2(moveDir.y, moveDir.x) * Mathf.Rad2Deg;
-                _visualRoot.rotation = Quaternion.Lerp(_visualRoot.rotation, Quaternion.Euler(0, 0, _currentAngle), Time.deltaTime * 15f);
+                _visualRoot.rotation = Quaternion.RotateTowards(
+                    _visualRoot.rotation, Quaternion.Euler(0, 0, _currentAngle), Time.deltaTime * 540f);
             }
 
-            // 초당 30회(33ms) 주기로 서버에 UDP MOVE 패킷(위치 + 각도) 발송
+            // 초당 30회(33ms) 주기로 서버에 UDP MOVE 패킷(위치 + 현재 보간된 실제 각도) 발송
             _sendTimer += Time.deltaTime;
             if (_sendTimer >= SEND_INTERVAL)
             {
                 _sendTimer = 0f;
-                NetworkManager.Instance.SendMove(transform.position.x, transform.position.y, _currentAngle);
+                // [회전각 동기화 정밀 보정] 목표 각도가 아닌 실제 렌더링 중인 현재 보간 각도를 전송
+                float actualAngle = _visualRoot.eulerAngles.z;
+                NetworkManager.Instance.SendMove(transform.position.x, transform.position.y, actualAngle);
             }
         }
 
@@ -177,9 +180,9 @@ namespace FishGame.Game
             transform.position = Vector3.Lerp(
                 transform.position, _targetPosition, Time.deltaTime * GameConfig.POSITION_LERP_SPEED);
 
-            // 2. 서버에서 전송받은 회전 각도로 부드럽게 회전 보간 (바라보는 방향 100% 일치)
-            _visualRoot.rotation = Quaternion.Lerp(
-                _visualRoot.rotation, Quaternion.Euler(0, 0, _targetAngle), Time.deltaTime * 15f);
+            // 2. 서버에서 전송받은 실제 각도로 부드럽게 회전 보간 (360도 경계 처리)
+            _visualRoot.rotation = Quaternion.RotateTowards(
+                _visualRoot.rotation, Quaternion.Euler(0, 0, _targetAngle), Time.deltaTime * 540f);
         }
 
         public void SetTargetState(float targetX, float targetY, int score, float scale, float targetAngle = 0f)
