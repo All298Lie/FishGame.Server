@@ -90,6 +90,14 @@ namespace FishGame.Game
                 session.X = (float)(_rand.NextDouble() * (MAP_MAX_X - MAP_MIN_X) + MAP_MIN_X);
                 session.Y = (float)(_rand.NextDouble() * (MAP_MAX_Y - MAP_MIN_Y) + MAP_MIN_Y);
 
+                // [재난입 처리] 이전에 해당 방에서 나갔던 기권(Surrendered) 기록이 있다면 취소하고 제거
+                lock (_leftPlayers)
+                {
+                    _leftPlayers.RemoveAll(lp =>
+                        (session.DbUserId.HasValue && session.DbUserId.Value > 0 && lp.UserId == session.DbUserId.Value) ||
+                        lp.Nickname.Equals(session.Nickname, StringComparison.OrdinalIgnoreCase));
+                }
+
                 Logger.Info($"[GameRoom {RoomId}] {session.Nickname} (ID:{session.PlayerId}) 입장 (현재 {_players.Count}/{MAX_PLAYERS}명)");
 
                 // 게임 진행 중 난입(Drop-in)한 경우 현재 활성 아이템 목록 동기화
@@ -647,10 +655,20 @@ namespace FishGame.Game
                     });
                 }
 
-                // 2. 도중 탈주한 플레이어 기록 병합
+                // 2. 도중 탈주한 플레이어 기록 병합 (현재 잔류 중인 플레이어와 중복 방지)
                 lock (_leftPlayers)
                 {
-                    allPlayerEntries.AddRange(_leftPlayers);
+                    foreach (var lp in _leftPlayers)
+                    {
+                        bool alreadyInGame = allPlayerEntries.Any(p =>
+                            (p.UserId > 0 && p.UserId == lp.UserId) ||
+                            p.Nickname.Equals(lp.Nickname, StringComparison.OrdinalIgnoreCase));
+
+                        if (!alreadyInGame)
+                        {
+                            allPlayerEntries.Add(lp);
+                        }
+                    }
                 }
 
                 var matchSaveData = new MatchSaveData

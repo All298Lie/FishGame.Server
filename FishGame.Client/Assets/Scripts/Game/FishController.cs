@@ -169,8 +169,8 @@ namespace FishGame.Game
 
             if (moveDir.sqrMagnitude > 0.001f)
             {
-                // 크기에 따라 약간의 묵직한 가속도 반영
-                float currentSpeed = Mathf.Max(2.5f, MoveSpeed - (TargetScale - 1f) * 0.4f);
+                // [크기별 차등 속도 밸런싱] 작은 물고기는 민첩(5.6), 거대 물고기는 육중(최소 2.8)
+                float currentSpeed = Mathf.Max(2.8f, 5.6f - (TargetScale - 1.0f) * 1.6f);
                 Vector3 newPos = transform.position + moveDir * currentSpeed * Time.deltaTime;
 
                 // 맵 경계 클램핑
@@ -178,10 +178,11 @@ namespace FishGame.Game
                 newPos.y = Mathf.Clamp(newPos.y, GameConfig.MAP_MIN_Y, GameConfig.MAP_MAX_Y);
                 transform.position = newPos;
 
-                // 유영 진행 방향으로 물고기 머리 회전 (360도 경계 안전 회전)
+                // 유영 진행 방향으로 물고기 머리 회전 (크기에 따라 묵직한 선회 반영)
+                float turnSpeed = Mathf.Max(260f, 540f - (TargetScale - 1.0f) * 160f);
                 _currentAngle = Mathf.Atan2(moveDir.y, moveDir.x) * Mathf.Rad2Deg;
                 _visualRoot.rotation = Quaternion.RotateTowards(
-                    _visualRoot.rotation, Quaternion.Euler(0, 0, _currentAngle), Time.deltaTime * 540f);
+                    _visualRoot.rotation, Quaternion.Euler(0, 0, _currentAngle), Time.deltaTime * turnSpeed);
             }
 
             // 초당 30회(33ms) 주기로 서버에 UDP MOVE 패킷(위치 + 현재 보간된 실제 각도) 발송
