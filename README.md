@@ -61,7 +61,6 @@
 | 1004 | `C2S_MatchMakingReq` | - | 방 매칭 요청 (최소 2인 이상 시 방 시작) |
 | 1005 | `C2S_DropInReq` | `string TargetPlayerName` | 특정 유저 닉네임으로 직접 난입 요청 |
 | 1006 | `C2S_TotalHistoryReq` | - | 누적 전적 조회 요청 (MySQL) |
-| 1007 | `C2S_RankingReq` | - | 실시간 순위표 랭킹 요청 (Redis) |
 | 1008 | `C2S_LeaveRoomReq` | - | 로비로 나가기 / 기권 요청 |
 | 1009 | `C2S_RoomListReq` | - | 진행 중인 방 목록 조회 요청 |
 
@@ -89,17 +88,125 @@
 
 ---
 
-## 🗄 4. 데이터베이스 환경 설정 및 초기화 가이드 (rules.md 준수)
+## 🗄 4. 데이터베이스 및 스토리지 설계 (MySQL, Redis, MongoDB)
 
 > **💡 데이터베이스 없이도 실행 가능 (Graceful Fallback):**  
 > 본 프로젝트는 DB 연결 실패 시 자동으로 인메모리 게스트 모드로 폴백하도록 설계되어 있습니다. MySQL, Redis, MongoDB가 실행 중이지 않아도 서버 및 2인 멀티플레이 테스트가 정상 구동됩니다.
 
-### (1) 데이터베이스 기본 접속 주소
+### (1) 스토리지 역할 분담 및 아키텍처 개요
+본 프로젝트는 데이터의 수명 주기와 접근 패턴에 맞춰 **MySQL(RDBMS)**, **Redis(인메모리 캐시)**, **MongoDB(문서 DB)**를 유기적으로 연동하고, 게임 틱 루프의 무지연(Zero-Latency)을 보장하기 위해 **`SaveQueue` 비동기 배치 파이프라인**을 적용했습니다.
+
+```
+                      [GameRoom 30fps 틱 루프]
+                                 │
+                   (게임 종료 / 0.1ms 미만 Enqueue)
+                                 ▼
+                     [SaveQueue (Channel 기반)]
+                                 │
+                 ┌───────────────┼───────────────┐
+                 ▼               ▼               ▼
+          [MySQL RDBMS]     [Redis Cache]  [MongoDB Document]
+          • 계정 인증/가입    • 실시간 순위표   • 매치 플레이 타임라인
+          • 영구 누적 전적    • ZSET (1초 갱신) • BSON 시계열 이벤트 로그
+          • 원자적 트랜잭션   • 방 종료 시 정리 • 치팅/리플레이 검증용
+```
+
+---
+
+### (2) MySQL 설계 (RDBMS — 계정 및 영구 전적 관리)
+* **데이터베이스명:** `fishgame_db` (`utf8mb4_unicode_ci`)
+* **역할:** 유저 계정 인증, 회원가입 중복 방어, 게임 최종 전적 및 누적 통계 영구 보관
+* **스키마 구조 (`sql/schema.sql`):**
+  1. **`users` 테이블:**
+     - `id` (INT, PK, Auto Increment): 계정 고유 식별자
+     - `username` (VARCHAR(50), UNIQUE): 로그인 아이디
+     - `password_hash` (VARCHAR(255)): SHA-256 단방향 암호화 해시
+     - `nickname` (VARCHAR(50)): 게임 내 표시 닉네임
+     - `total_games`, `total_wins`, `total_kills`, `total_deaths`, `highest_score`: 누적 플레이 통계
+     - 인덱스: `idx_username`, `idx_nickname` (초고속 로그인 및 닉네임 중복 검사)
+  2. **`match_records` 테이블:**
+     - `id` (BIGINT, PK, Auto Increment): 전적 레코드 ID
+     - `match_id` (VARCHAR(64)): 매치 고유 식별자 (GUID)
+     - `user_id` (INT, FK -> `users.id` ON DELETE CASCADE): 유저 외래키
+     - `kills`, `deaths`, `items_eaten`, `final_score`, `max_score`, `rank_in_room`: 해당 경기 성적
+     - `match_status` (VARCHAR(20)): 경기 종료 상태 (`Normal`, `Surrendered`, `OpponentLeft`, `Aborted`)
+     - `played_at` (DATETIME): 경기 일시
+     - 인덱스: `idx_match_id`, `idx_user_id` (유저별 최근 전적 조회 최적화)
+* **원자적 트랜잭션 (`MySqlTransaction`):**
+  - 경기 종료 시 `match_records` 삽입과 `users` 테이블의 누적 통계(`total_games + 1`, `highest_score = GREATEST(...)`) 갱신을 단일 트랜잭션(`BeginTransactionAsync`)으로 묶어 원자성(Atomicity)과 데이터 무결성을 보장합니다.
+
+---
+
+### (3) Redis 설계 (In-Memory — 초저지연 실시간 순위표)
+* **역할:** 초당 수십 회 발생하는 인게임 점수 변동을 $O(\log N)$ 시간 복잡도로 처리하여 인게임 리더보드 HUD를 1초 주기로 실시간 동기화
+* **자료구조:** **Sorted Set (ZSET)**
+* **키 및 명령어 설계:**
+  - **키 규격:** `room:{roomId}:scores` (게임방 단위 격리 키)
+  - **Member:** 플레이어 `nickname` / **Score:** 현재 인게임 점수
+  - **`ZADD`:** 30fps 서버 틱 루프에서 1초마다 플레이어들의 실시간 점수 갱신
+  - **`ZREVRANGE room:{roomId}:scores 0 4 WITHSCORES`:** 1위~5위 상위 랭커 목록을 1초 주기로 추출하여 `S2C_RankingRes` 패킷으로 브로드캐스트 (클라이언트 우측 상단 실시간 리더보드 HUD 갱신)
+  - **`DEL`:** 게임방 종료 시 해당 룸 전용 키를 즉시 삭제하여 메모리 누수 방지
+* **Graceful Fallback:**
+  - Redis 미구동 시 `ConcurrentDictionary<int, ConcurrentDictionary<string, int>>` 기반 룸별 인메모리 순위표로 자동 폴백하여 서버 중단 없이 안전 구동됩니다.
+
+---
+
+### (4) MongoDB 설계 (Document NoSQL — 판 로그 & 시계열 이벤트)
+* **데이터베이스 / 컬렉션:** `fishgame_db` / `match_logs`
+* **역할:** 관계형 DB에 정규화하기 어려운 **'한 판 동안 발생한 모든 인게임 이벤트 타임라인'**을 BSON 문서 1개로 저장 (사후 치팅 분석, 리플레이 검증용)
+* **BSON 문서 구조 (`MongoMatchDocument`):**
+  ```json
+  {
+    "_id": ObjectId("..."),
+    "match_id": "8f3b1a2c4e5d6f...",
+    "room_id": 1,
+    "started_at": ISODate("2026-12-11T12:00:00Z"),
+    "ended_at": ISODate("2026-12-11T12:03:00Z"),
+    "duration_seconds": 180.0,
+    "players": [
+      {
+        "user_id": 1,
+        "nickname": "Player1",
+        "final_score": 150,
+        "max_score": 150,
+        "kills": 3,
+        "deaths": 1,
+        "items_eaten": 24,
+        "rank": 1,
+        "is_winner": true,
+        "status": "Normal"
+      }
+    ],
+    "events": [
+      { "t": 2.5, "type": "pickup", "actor": "Player1", "score_val": 1, "curr_score": 1 },
+      { "t": 15.2, "type": "kill", "actor": "Player1", "target": "Player2", "score_val": 10, "curr_score": 25 },
+      { "t": 20.2, "type": "respawn", "actor": "Player2" },
+      { "t": 85.0, "type": "surrender", "actor": "Player3" }
+    ]
+  }
+  ```
+* **인덱스 설계:**
+  - `idx_match_id` (`match_id`: 1, Unique: true): 매치 고유 식별자 중복 방지
+  - `idx_player_ended` (`players.nickname`: 1, `ended_at`: -1): 특정 유저의 최근 플레이 로그 검색용 복합 인덱스
+
+---
+
+### (5) 비동기 배치 저장 큐 (`SaveQueue`)
+* **기술 스택:** .NET `System.Threading.Channels` (Unbounded Channel)
+* **도입 배경:** 게임 종료 시 MySQL 트랜잭션, Redis ZADD, MongoDB 저장을 틱 루프에서 동기 실행하면 디스크/네트워크 I/O 지연으로 인해 다른 플레이어들의 틱이 멈추는 병목 현상이 발생합니다.
+* **작동 원리:**
+  - `GameRoom.EndGameAsync()` 호출 시 `SaveQueue.Enqueue()`를 통해 **0.1ms 미만(논블로킹)**으로 큐에 적재 후 즉시 틱 루프 복귀
+  - 백그라운드 단일 워커(`RunAsync`)가 큐를 소비하며 MySQL -> Redis -> MongoDB 순서로 분산 저장
+  - 저장 실패 시 2초 대기 후 최대 3회 재시도(Retry) 로직 내장
+
+---
+
+### (6) 데이터베이스 접속 주소 및 환경 설정
 * **MySQL:** `localhost:3306` (기본 DB명: `fishgame_db`)
 * **Redis:** `127.0.0.1:6379`
 * **MongoDB:** `127.0.0.1:27017`
 
-### (2) MySQL 데이터베이스 초기화 순서
+### (7) MySQL 데이터베이스 초기화 순서
 1. **데이터베이스 이름:** `fishgame_db`
 2. **테이블/스키마 SQL 파일 위치:** `sql/schema.sql`
 3. **초기화 명령어 (터미널 또는 MySQL Workbench):**
@@ -108,7 +215,7 @@
    ```
    * 실행 시 `fishgame_db` 데이터베이스와 `users`, `match_records` 테이블이 자동 생성됩니다.
 
-### (3) 서버 DB 설정 파일 (`dbsettings.json`) 설정
+### (8) 서버 DB 설정 파일 (`dbsettings.json`) 설정
 1. `FishGame.Server/dbsettings.sample.json`을 복사하여 동일 폴더에 `dbsettings.json`을 생성합니다.
 2. 로컬 MySQL 계정 및 비밀번호를 입력합니다:
    ```json

@@ -57,19 +57,7 @@ namespace FishGame.Storage
                                 await MySqlManager.SaveMatchRecordsAsync(match);
                             }
 
-                            // 2. [Redis] 실시간 랭킹 순위표 Sorted Set 갱신 (9주차)
-                            if (RedisManager.IsAvailable)
-                            {
-                                foreach (var p in match.Players)
-                                {
-                                    if (!string.IsNullOrWhiteSpace(p.Nickname))
-                                    {
-                                        await RedisManager.UpdateScoreAsync(p.Nickname, p.FinalScore);
-                                    }
-                                }
-                            }
-
-                            // 3. [MongoDB] 매치 상세 타임라인 BSON 로그 문서 저장 (10주차)
+                            // 2. [MongoDB] 매치 상세 타임라인 BSON 로그 문서 저장 (10주차)
                             if (MongoManager.IsAvailable)
                             {
                                 await MongoManager.SaveMatchLogAsync(match);
