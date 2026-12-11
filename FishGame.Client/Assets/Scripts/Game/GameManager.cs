@@ -286,16 +286,12 @@ namespace FishGame.Game
         {
             _historyList = res?.Histories ?? new List<TcpPacket.GameHistory>();
             _showHistoryPopup = true;
-            _showRankingPopup = false;
             _showDropInPopup = false;
         }
 
         private void OnRankingRes(TcpPacket.S2C_RankingRes res)
         {
             _rankingList = res?.Rankings ?? new List<TcpPacket.RankingEntry>();
-            _showRankingPopup = true;
-            _showHistoryPopup = false;
-            _showDropInPopup = false;
         }
 
         private void OnRoomListRes(TcpPacket.S2C_RoomListRes res)

@@ -181,3 +181,11 @@
   2. **게임 시작 및 난입 입장 시 3초 무적 부여 (`GameRoom.cs`, `FishController.cs`, `GameManager.cs`):** 카운트다운 완료 후 인게임 시작 시 방 내 전원, 그리고 게임 진행 중 난입(`TryJoin`)하여 스폰되는 플레이어에게 3초(`INVULNERABLE_DURATION_SECONDS = 3.0f`) 무적 시간과 스프라이트 점멸 효과를 일관되게 부여함.
   3. **Redis Sorted Set 기반 인게임 실시간 순위표 연동 (`RedisManager.cs`, `GameRoom.cs`):** 룸 전용 Redis Sorted Set 키(`room:{roomId}:scores`)를 도입하여 `UpdateRoomScoreAsync(ZADD)` 및 `GetRoomRankingsAsync(ZREVRANGE)`를 구현함. `GameRoom` 틱 루프에서 1초마다 최신 점수를 Redis에 갱신하고 `S2C_RankingRes`를 브로드캐스트하여 인게임에 실시간 순위표를 지속 동기화하며, 게임 종료 시 해당 룸 키를 안전하게 삭제하도록 처리함.
   4. **인게임 우측 상단 순위표 HUD 구현 및 로비 랭킹 제거 (`GameManager.cs`):** 로비의 불필요한 랭킹 팝업과 'Redis Sorted Set' 텍스트를 완전히 제거하고, 인게임 우측 상단에 1위~5위 플레이어 닉네임과 점수를 실시간으로 보여주는 깔끔한 리더보드 HUD를 구축함(내 닉네임 하늘색 강조). 기존 킬 로그는 순위표 아래로 자동 재배치함.
+
+### [버그 수정] 클라이언트 GameManager 잔여 팝업 변수 참조 컴파일 에러 해결
+- **일시:** 2026-12-11
+- **프롬프트:** "게임매니저에서 에러가 났어. 확인해줘."
+- **결과를 어떻게 썼나:** 그대로
+- **내가 고친 부분:**
+  - **오래된 팝업 변수(`_showRankingPopup`) 참조 제거 (`GameManager.cs`):** 이전 실시간 랭킹 리팩토링 과정에서 인게임 HUD 방식으로 개편되면서 제거된 필드 `_showRankingPopup`이 `OnTotalHistoryRes`와 `OnRankingRes`에 남아있어 발생하던 `CS0103` 컴파일 에러를 수정함.
+  - **주기적 순위 패킷 수신 시 팝업 닫힘 방지:** 1초마다 주기적으로 수신되는 `S2C_RankingRes` 이벤트 핸들러에서 다른 팝업창을 임의로 닫지 않고 순위 데이터 리스트(`_rankingList`)만 갱신하도록 정리함.
