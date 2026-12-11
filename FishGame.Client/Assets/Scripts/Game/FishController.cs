@@ -35,6 +35,9 @@ namespace FishGame.Game
         private SpriteRenderer _eyeRenderer;
         private TextMesh _nameLabel;
         private Transform _visualRoot;
+        private Color _baseBodyColor;
+        private Color _baseTailColor;
+        private float _invulnerableTimer = 0f;
 
         public void Init(int playerId, string nickname, bool isLocal, Color bodyColor)
         {
@@ -99,6 +102,9 @@ namespace FishGame.Game
             _nameLabel.characterSize = 0.08f;
             _nameLabel.fontSize = 32;
             _nameLabel.color = IsLocalPlayer ? Color.cyan : Color.white;
+
+            _baseBodyColor = bodyColor;
+            _baseTailColor = _tailRenderer.color;
         }
 
         private void Update()
@@ -124,6 +130,21 @@ namespace FishGame.Game
             {
                 float tailAngle = Mathf.Sin(Time.time * 12f) * 15f;
                 _tailRenderer.transform.localRotation = Quaternion.Euler(0, 0, tailAngle);
+            }
+
+            // 4. 무적 시간 스프라이트 알파 깜빡임 효과
+            if (_invulnerableTimer > 0f)
+            {
+                _invulnerableTimer -= Time.deltaTime;
+                // 0.2 ~ 0.8 사이를 빠르게 왕복하며 깜빡임
+                float alpha = Mathf.PingPong(Time.time * 10f, 0.6f) + 0.2f;
+                SetVisualAlpha(alpha);
+
+                if (_invulnerableTimer <= 0f)
+                {
+                    _invulnerableTimer = 0f;
+                    SetVisualAlpha(1.0f);
+                }
             }
 
             UpdateLabel();
@@ -202,11 +223,13 @@ namespace FishGame.Game
         public void Die()
         {
             IsAlive = false;
+            _invulnerableTimer = 0f;
+            SetVisualAlpha(1.0f);
             _visualRoot.gameObject.SetActive(false);
             if (_nameLabel != null) _nameLabel.text = $"{Nickname}\n(사망 - 리스폰 중...)";
         }
 
-        public void Respawn(float x, float y)
+        public void Respawn(float x, float y, float invulnerableDuration = 3.0f)
         {
             IsAlive = true;
             transform.position = new Vector3(x, y, 0f);
@@ -216,7 +239,30 @@ namespace FishGame.Game
             transform.localScale = Vector3.one;
 
             _visualRoot.gameObject.SetActive(true);
+            _invulnerableTimer = invulnerableDuration;
             UpdateLabel();
+        }
+
+        private void SetVisualAlpha(float alpha)
+        {
+            if (_bodyRenderer != null)
+            {
+                Color c = _baseBodyColor;
+                c.a = alpha;
+                _bodyRenderer.color = c;
+            }
+            if (_tailRenderer != null)
+            {
+                Color c = _baseTailColor;
+                c.a = alpha;
+                _tailRenderer.color = c;
+            }
+            if (_eyeRenderer != null)
+            {
+                Color c = Color.white;
+                c.a = alpha;
+                _eyeRenderer.color = c;
+            }
         }
     }
 }

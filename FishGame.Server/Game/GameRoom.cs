@@ -33,6 +33,7 @@ namespace FishGame.Game
         // 맵 및 아이템 설정
         public const int INITIAL_ITEMS = 15; // 맵 초기 스폰 수량
         public const int MAX_ITEMS = 20;     // 맵 동시 최대 유지 수량
+        public const float INVULNERABLE_DURATION_SECONDS = 3.0f; // 리스폰 후 무적 시간(초)
         public const float MAP_MIN_X = -9.0f;
         public const float MAP_MAX_X = 9.0f;
         public const float MAP_MIN_Y = -5.5f;
@@ -234,21 +235,13 @@ namespace FishGame.Game
 
             Logger.Info($"[GameRoom {RoomId}] 게임 카운트다운 시작 (3초 후 게임 시작)");
 
-            // 모든 플레이어에게 매칭 완료 및 시작 예고 통지
+            // 모든 플레이어에게 매칭 완료 및 시작 예고 통지 (클라이언트는 Countdown 상태 진입)
             var matchNoti = new TcpPacket.S2C_MatchNoti
             {
                 RoomId = this.RoomId,
                 Players = GetPlayerInfos()
             };
             await BroadcastAsync(matchNoti);
-
-            // 3초 대기 시간 통지
-            var startNoti = new TcpPacket.S2C_GameStartNoti
-            {
-                StartUtcTicks = DateTime.UtcNow.AddSeconds(3).Ticks,
-                LimitSeconds = TIME_LIMIT_SECONDS
-            };
-            await BroadcastAsync(startNoti);
 
             try
             {
@@ -259,13 +252,21 @@ namespace FishGame.Game
                 return;
             }
 
-            // 인게임 플레이 시작
+            // 인게임 플레이 시작 (정확히 이 시점부터 180초 타이머 시작)
             State = RoomState.Playing;
             _gameStartTime = DateTime.UtcNow;
             Logger.Info($"[GameRoom {RoomId}] 🏁 인게임 시작! (제한시간: {TIME_LIMIT_SECONDS}초)");
 
             // 초기 먹이 아이템 일괄 스폰
             SpawnInitialItems();
+
+            // 인게임 시작 및 180초 타이머 시작 패킷 브로드캐스트
+            var startNoti = new TcpPacket.S2C_GameStartNoti
+            {
+                StartUtcTicks = _gameStartTime.Ticks,
+                LimitSeconds = TIME_LIMIT_SECONDS
+            };
+            await BroadcastAsync(startNoti);
 
             _ = Task.Run(() => TickLoopAsync(_roomCts.Token), _roomCts.Token);
         }
@@ -449,6 +450,9 @@ namespace FishGame.Game
                     var p2 = alivePlayers[j];
                     if (!p2.IsAlive) continue;
 
+                    // 무적 상태인 플레이어는 포식 판정 제외 (공격 및 피격 불가)
+                    if (p1.IsInvulnerable || p2.IsInvulnerable) continue;
+
                     // p1이 p2를 포식 가능한지 검사 (p1.Score > p2.Score 및 30% 이상 겹침)
                     if (PhysicsJudge.CanEatPlayer(p1, p2, out float overlapRatio))
                     {
@@ -547,6 +551,7 @@ namespace FishGame.Game
                         if (_players.TryGetValue(item.PlayerId, out var player))
                         {
                             player.IsAlive = true;
+                            player.InvulnerableUntilUtc = DateTime.UtcNow.AddSeconds(INVULNERABLE_DURATION_SECONDS);
                             player.X = (float)(_rand.NextDouble() * (MAP_MAX_X - MAP_MIN_X) + MAP_MIN_X);
                             player.Y = (float)(_rand.NextDouble() * (MAP_MAX_Y - MAP_MIN_Y) + MAP_MIN_Y);
 
@@ -554,7 +559,8 @@ namespace FishGame.Game
                             {
                                 PlayerId = player.PlayerId,
                                 X = player.X,
-                                Y = player.Y
+                                Y = player.Y,
+                                InvulnerableSeconds = INVULNERABLE_DURATION_SECONDS
                             };
 
                             lock (_matchEvents)
@@ -568,7 +574,7 @@ namespace FishGame.Game
                             }
 
                             _ = BroadcastAsync(respawnNoti);
-                            Logger.Info($"[GameRoom {RoomId}] {player.Nickname} (ID:{player.PlayerId}) 리스폰 완료 ({player.X:F1}, {player.Y:F1})");
+                            Logger.Info($"[GameRoom {RoomId}] {player.Nickname} (ID:{player.PlayerId}) 리스폰 완료 ({player.X:F1}, {player.Y:F1}, 무적 {INVULNERABLE_DURATION_SECONDS}초)");
                         }
                     }
                 }

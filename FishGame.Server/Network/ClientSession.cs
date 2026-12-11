@@ -32,6 +32,10 @@ namespace FishGame.Network
         public float Scale { get; set; } = 1.0f;
         public bool IsAlive { get; set; } = true;
 
+        // 리스폰 무적 상태 (초 단위 만료)
+        public DateTime InvulnerableUntilUtc { get; set; } = DateTime.MinValue;
+        public bool IsInvulnerable => DateTime.UtcNow < InvulnerableUntilUtc;
+
         // 인게임 통계 (매치 기록용)
         public int Kills { get; set; }
         public int Deaths { get; set; }

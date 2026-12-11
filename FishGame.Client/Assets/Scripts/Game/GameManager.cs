@@ -257,7 +257,7 @@ namespace FishGame.Game
         {
             if (_fishes.TryGetValue(noti.PlayerId, out var fish))
             {
-                fish.Respawn(noti.X, noti.Y);
+                fish.Respawn(noti.X, noti.Y, noti.InvulnerableSeconds);
             }
         }
 
@@ -425,7 +425,7 @@ namespace FishGame.Game
                 : (CurrentPhase == GamePhase.Lobby ? 320f : 210f);
 
             GUILayout.BeginArea(new Rect(20, 20, 360, boxHeight), GUI.skin.box);
-            GUILayout.Label("🐟 FishGame Client (Unity 6)", EditorStylesBold());
+            GUILayout.Label("🐟 FishGame", EditorStylesBold());
 
             if (!NetworkManager.Instance.IsLoggedIn)
             {
@@ -500,12 +500,12 @@ namespace FishGame.Game
             var noWrapLabel = new GUIStyle(GUI.skin.label) { wordWrap = false };
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("ID:", noWrapLabel, GUILayout.Width(65));
+            GUILayout.Label("아이디:", noWrapLabel, GUILayout.Width(65));
             _inputUsername = GUILayout.TextField(_inputUsername);
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("PW:", noWrapLabel, GUILayout.Width(65));
+            GUILayout.Label("비밀번호:", noWrapLabel, GUILayout.Width(65));
             _inputPassword = GUILayout.PasswordField(_inputPassword, '*');
             GUILayout.EndHorizontal();
 
@@ -516,14 +516,14 @@ namespace FishGame.Game
                 _inputNickname = GUILayout.TextField(_inputNickname);
                 GUILayout.EndHorizontal();
 
-                if (GUILayout.Button("회원가입 요청", GUILayout.Height(30)))
+                if (GUILayout.Button("회원가입", GUILayout.Height(30)))
                 {
                     _ = NetworkManager.Instance.RegisterAsync(_inputUsername, _inputPassword, _inputNickname);
                 }
             }
             else
             {
-                if (GUILayout.Button("로그인 (TCP 연결)", GUILayout.Height(30)))
+                if (GUILayout.Button("로그인", GUILayout.Height(30)))
                 {
                     _ = NetworkManager.Instance.LoginAsync(_inputUsername, _inputPassword);
                 }
@@ -538,8 +538,8 @@ namespace FishGame.Game
         private void DrawInGameStatusBox()
         {
             var net = NetworkManager.Instance;
-            GUILayout.Label($"접속 계정: {net.MyNickname} (ID:{net.MyPlayerId})");
-            GUILayout.Label($"현재 위치: {(net.CurrentRoomId.HasValue ? $"GameRoom #{net.CurrentRoomId.Value}" : "로비 대기실")}");
+            GUILayout.Label($"접속 계정: {net.MyNickname}");
+            GUILayout.Label($"현재 위치: {(net.CurrentRoomId.HasValue ? $"게임방 #{net.CurrentRoomId.Value}" : "로비 대기실")}");
 
             if (_localFish != null)
             {
@@ -550,7 +550,7 @@ namespace FishGame.Game
 
             if (CurrentPhase == GamePhase.Lobby)
             {
-                if (GUILayout.Button("🎮 빠른 게임 시작 (스마트 매칭)", GUILayout.Height(32)))
+                if (GUILayout.Button("🎮 빠른 게임 시작", GUILayout.Height(32)))
                 {
                     _ = net.RequestMatchMakingAsync();
                     StatusMessage = "매칭 대기열에 등록되었습니다...";
@@ -639,13 +639,13 @@ namespace FishGame.Game
             float h = 450;
             Rect centerRect = new Rect((BASE_WIDTH - w) * 0.5f, (BASE_HEIGHT - h) * 0.5f, w, h);
 
-            GUI.Box(centerRect, "📊 내 게임 전적 (MySQL 영구 기록)");
+            GUI.Box(centerRect, "📊 내 게임 전적");
 
             GUILayout.BeginArea(new Rect(centerRect.x + 20, centerRect.y + 35, w - 40, h - 45));
 
             if (_historyList.Count == 0)
             {
-                GUILayout.Label("기록된 전적이 없거나 MySQL에 접속되지 않았습니다.");
+                GUILayout.Label("기록된 전적이 없습니다.");
             }
             else
             {

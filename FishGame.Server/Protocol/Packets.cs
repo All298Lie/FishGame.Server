@@ -261,6 +261,7 @@ namespace FishGame.Protocol
             public int PlayerId { get; set; }
             public float X { get; set; }
             public float Y { get; set; }
+            public float InvulnerableSeconds { get; set; } = 3.0f; // 리스폰 후 무적 시간(초)
 
             public S2C_RespawnPlayerNoti() : base(PacketId.S2C_RespawnPlayerNoti) { }
         }
