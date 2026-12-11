@@ -159,16 +159,3 @@ dotnet run --project FishGame.Server/FishGame.Server.csproj
 dotnet test FishGame.sln
 ```
 - xUnit 단위 테스트 16종(원 교차 적분 물리 판정, 채널 기반 비동기 세이브 큐, TCP/UDP 패킷 직렬화 및 헬퍼, 멀티스레드 파일 로거)이 모두 성공하는 것을 확인합니다.
-
----
-
-## 📋 6. 최종 제출 전 5단계 채점 시뮬레이션 체크리스트 (rules.md 점검)
-
-- [x] **GitHub 저장소 주소:** README.md 상단 및 eClass 본문에 기재 완료
-- [x] **Git 커밋 로그:** 유의미한 개발 및 버그 해결 커밋 기록 유지 완료
-- [x] **환경 독립성:** 특정 로컬 절대 경로 의존성 없음, localhost 기반 DB 및 Graceful Fallback 구현 완료
-- [x] **DB 초기화 스크립트:** `sql/schema.sql`에 `fishgame_db`, `users`, `match_records` 정의 완료
-- [x] **AI 프롬프트 기록:** `prompts.md`에 모든 AI 사용 내역 상세 기록 완료
-- [x] **압축 파일 제출 시 유의사항:**
-  - 파일명 규격: `학번_이름_FishGame.zip`
-  - `.git`, `bin`, `obj`, `Library`, `Temp` 폴더를 제외하여 압축 용량 최적화 후 제출
