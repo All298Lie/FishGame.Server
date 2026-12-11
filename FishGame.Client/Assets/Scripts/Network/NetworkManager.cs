@@ -166,14 +166,6 @@ namespace FishGame.Network
             await Tcp.SendAsync(req);
         }
 
-        public async Task RequestRankingAsync()
-        {
-            if (!Tcp.IsConnected) return;
-
-            var req = new TcpPacket.C2S_RankingReq();
-            await Tcp.SendAsync(req);
-        }
-
         public async Task RequestLeaveRoomAsync()
         {
             if (!Tcp.IsConnected) return;

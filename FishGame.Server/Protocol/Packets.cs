@@ -20,7 +20,6 @@ namespace FishGame.Protocol
         C2S_MatchMakingReq = 1004,
         C2S_DropInReq = 1005,
         C2S_TotalHistoryReq = 1006,
-        C2S_RankingReq = 1007,
         C2S_LeaveRoomReq = 1008,
         C2S_RoomListReq = 1009,
 
@@ -146,11 +145,6 @@ namespace FishGame.Protocol
         public class C2S_TotalHistoryReq : BasePacket
         {
             public C2S_TotalHistoryReq() : base(PacketId.C2S_TotalHistoryReq) { }
-        }
-
-        public class C2S_RankingReq : BasePacket
-        {
-            public C2S_RankingReq() : base(PacketId.C2S_RankingReq) { }
         }
 
         public class C2S_LeaveRoomReq : BasePacket

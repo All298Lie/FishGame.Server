@@ -200,3 +200,23 @@
     1. DB 접속 안내 명시: DB명(`fishgame_db`), SQL 경로(`sql/schema.sql`), 포트(`3306`, `6379`, `27017`), `dbsettings.sample.json` 가이드 및 Graceful Fallback 명시.
     2. 최근 구현 핵심 시스템 반영: 3초 리스폰/입장 무적, 크기별 역체감 이동속도, 재난입 시 기권 전적 단일화, Redis 실시간 인게임 리더보드 HUD 최신화.
     3. 프로토콜 표 및 교수님 채점 시뮬레이션 5단계 체크리스트 추가.
+
+### [문서화] README.md 내 MySQL, Redis, MongoDB 및 SaveQueue 스토리지 상세 설계 반영
+- **일시:** 2026-12-11
+- **프롬프트:** "README.md에 MYSQL, Redis, MongoDB 설계 내용이 포함되어야하는데 현재 프로젝트에서 사용하는 내용을 적어줄 수 있을까? / 내용 추가해줘."
+- **결과를 어떻게 썼나:** 그대로
+- **내가 고친 부분:**
+  - **MySQL 설계 명세:** `fishgame_db`의 `users`(SHA-256 인증, 누적 통계) 및 `match_records`(경기별 K/D, 점수, 상태) 스키마 정의, 인덱스 최적화, 경기 종료 시의 `MySqlTransaction` 기반 원자적 저장 메커니즘을 상세히 기술함.
+  - **Redis 설계 명세:** 룸별 Sorted Set(`room:{roomId}:scores`)을 통한 30fps 틱 루프 1초 주기 순위 갱신(`ZADD`), 상위 5위 추출(`ZREVRANGE`) 브로드캐스트, 룸 종료 시 메모리 정리(`DEL`), 전역 명예의 전당 키(`fishgame:rank:score`) 및 인메모리 폴백 체계를 정리함.
+  - **MongoDB 설계 명세:** 비정형 타임라인 데이터 저장을 위한 `match_logs` 컬렉션의 BSON 문서 구조(`MongoMatchDocument`), 시계열 이벤트(`pickup`, `kill`, `respawn`, `surrender`), 복합 인덱스(`idx_match_id`, `idx_player_ended`)를 문서화함.
+  - **SaveQueue 파이프라인 명세:** .NET `System.Threading.Channels` 기반 비동기 큐를 통해 틱 루프에서 0.1ms 미만 논블로킹 적재 후 백그라운드 워커가 3대 스토리지에 분산 저장하고 3회 재시도(Retry)하는 아키텍처 흐름을 추가함.
+
+### [리팩토링] Redis 전역 명예의 전당 잔여 로직 완전 제거 및 인게임 룸 순위표 단일화
+- **일시:** 2026-12-11
+- **프롬프트:** "확인해봤는데 Redis에 전역 명예의 전당 순위표는 없어진거 아니었어? 프로젝트에서 제대로 안없어졌어? / 정리해줘."
+- **결과를 어떻게 썼나:** 그대로
+- **내가 고친 부분:**
+  - **RedisManager 전역 랭킹 잔여 코드 제거 (`RedisManager.cs`):** 과거 사용되던 전역 랭킹 키(`RANKING_KEY`), 갱신/조회 메서드(`UpdateScoreAsync`, `GetTopRankingsAsync`, `GetUserRankAsync`)를 완전히 제거하고, 룸별 인메모리 폴백(`_roomFallbackRankings`)을 안전하게 지원하는 룸 전용 메서드(`UpdateRoomScoreAsync`, `GetRoomRankingsAsync`, `RemoveRoomScoresAsync`)로 단일화함.
+  - **SaveQueue 불필요 갱신 호출 제거 (`SaveQueue.cs`):** 룸 틱 루프에서 실시간 처리 및 종료 시 삭제되므로 영구 저장 큐에서 Redis 호출을 제거하여 불필요한 I/O를 방지함.
+  - **ClientSession 및 Packets 정리 (`ClientSession.cs`, `Packets.cs`, `NetworkManager.cs`):** 클라이언트에서 더 이상 사용하지 않는 `C2S_RankingReq`(1007) 패킷 정의와 서버의 `HandleRankingAsync()` 수신 라우팅 로직을 완전히 삭제함.
+  - **README.md 최신화:** C2S 프로토콜 목록에서 1007번 패킷을 삭제하고, 스토리지 설계 항목에서 전역 랭킹 문구를 삭제하여 인게임 룸별 실시간 순위표(`room:{roomId}:scores`) 구조로 깔끔하게 정리함.

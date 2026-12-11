@@ -121,10 +121,6 @@ namespace FishGame.Network
                     await HandleTotalHistoryAsync(json);
                     break;
 
-                case PacketId.C2S_RankingReq:
-                    await HandleRankingAsync();
-                    break;
-
                 case PacketId.C2S_LeaveRoomReq:
                     await HandleLeaveRoomAsync();
                     break;
@@ -322,24 +318,6 @@ namespace FishGame.Network
             var res = new TcpPacket.S2C_TotalHistoryRes
             {
                 Histories = histories
-            };
-
-            await SendAsync(res);
-        }
-
-        private async Task HandleRankingAsync()
-        {
-            Logger.Info($"[실시간 랭킹 요청] PlayerId:{PlayerId}");
-
-            var topRankings = await RedisManager.GetTopRankingsAsync(10);
-            var res = new TcpPacket.S2C_RankingRes
-            {
-                Rankings = topRankings.Select(r => new TcpPacket.RankingEntry
-                {
-                    Rank = r.Rank,
-                    Nickname = r.Nickname,
-                    Score = r.Score
-                }).ToList()
             };
 
             await SendAsync(res);
