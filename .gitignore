@@ -230,6 +230,9 @@ PublishScripts/
 **/[Pp]ackages/*
 # except build/, which is used as an MSBuild target.
 !**/[Pp]ackages/build/
+# Keep Unity UPM package manifest
+!**/[Pp]ackages/manifest.json
+!**/[Pp]ackages/packages-lock.json
 # Uncomment if necessary however generally it will be regenerated when needed
 #!**/[Pp]ackages/repositories.config
 # NuGet v3's project.json files produces more ignorable files
@@ -427,3 +430,33 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Database secret settings
+dbsettings.json
+**/dbsettings.json
+!**/dbsettings.sample.json
+
+# Unity gitignore
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# Unity generated assets/files
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Unity Crash Reports
+sysinfo.txt
+crash*
+
+# OS Generated
+.DS_Store
+Thumbs.db
+
